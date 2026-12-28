@@ -1,18 +1,18 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { Advertising } from "@/components/custom/advertising";
-import { ArticleLink } from "@/components/custom/article-link";
+
 import { ArticleCard } from "@/components/custom/article-card";
 import { Container } from "@/components/custom/container";
 import { EmptyState } from "@/components/custom/empty-state";
 import { FeaturedHero } from "@/components/custom/featured-hero";
 import { NewsletterForm } from "@/components/custom/newsletter-form";
-import { EditorialText, LocalizedText } from "@/components/custom/localized-text";
+import { LocalizedText } from "@/components/custom/localized-text";
 import { Section } from "@/components/custom/section";
 import { SiteStructuredData } from "@/components/custom/structured-data";
 import { isDemoArticle } from "@/lib/content/demo";
 import { getHomepage } from "@/lib/content/server";
-import { formatDate, formatReadingTime, isoDate } from "@/lib/format";
+import { formatDate, isoDate } from "@/lib/format";
 import { categoryDescription, categoryLabel } from "@/lib/i18n";
 import { sectionHref } from "@/lib/navigation";
 import { SEARCH_INDEXABLE, SITE } from "@/lib/site";
@@ -22,7 +22,7 @@ import { PwaInstallInvitation } from "@/components/custom/pwa-install";
 // Littéral et non `REVALIDATE_SECONDS` : Next analyse statiquement les
 // exports de configuration de segment et n'en résout pas les identifiants
 // importés. La valeur de référence est dans `lib/content/server.ts`.
-export const revalidate = 300;
+export const revalidate = 60;
 
 const formatDateEn = (value: number) =>
   new Intl.DateTimeFormat("en-GB", {
@@ -177,27 +177,11 @@ export default async function HomePage() {
           spacing="compact"
           title={<LocalizedText fr="Dossier spécial" en="Special report" />}
         >
-          <article>
-            <h3 className="font-display type-h1 text-balance">
-              <ArticleLink
-                slug={separateDossier.slug}
-                className="underline-offset-4 hover:underline"
-              >
-                <EditorialText fr={separateDossier.title} en={separateDossier.englishSummary?.title} />
-              </ArticleLink>
-            </h3>
-            <p className="mt-3 max-w-reading type-body text-muted-foreground">
-              <EditorialText fr={separateDossier.dek} en={separateDossier.englishSummary?.dek} />
-            </p>
-            <p className="mt-3 type-small text-muted-foreground">
-              {separateDossier.authorName}
-              <span aria-hidden="true"> · </span>
-              <LocalizedText
-                fr={formatReadingTime(separateDossier.readingMinutes)}
-                en={`${separateDossier.englishSummary?.readingMinutes ?? separateDossier.readingMinutes} min read`}
-              />
-            </p>
-          </article>
+          <FeaturedHero
+            article={separateDossier}
+            headingLevel={3}
+            priority={false}
+          />
         </Section>
       )}
 
@@ -209,7 +193,7 @@ export default async function HomePage() {
         />
       )}
 
-      {sections.map((section, index) => (
+      {sections.map((section) => (
         <Section
           key={section.slug}
           className="news-section"
@@ -237,12 +221,6 @@ export default async function HomePage() {
             </Link>
           }
         >
-          {/* Un article illustré dans les six premières rubriques — en
-              vignette, pas en grande carte — puis des titres seuls. Vingt-et-une photos
-              pleine largeur sur une page d'accueil, c'est un mur d'images et,
-              sur un téléphone haute densité, un demi-mégaoctet : le §5.4 en
-              plafonne 600 Ko pour la page entière. La densité d'images
-              décroît donc en descendant, comme sur une une imprimée. */}
           <div
             className={cn(
               "grid gap-4 lg:gap-10",
@@ -252,7 +230,6 @@ export default async function HomePage() {
             <ArticleCard
               article={section.articles[0]}
               variant="list"
-              showImage={index < 6}
               showCategory={false}
               className="min-w-0 border-b border-border pb-4 lg:border-0 lg:pb-0"
             />

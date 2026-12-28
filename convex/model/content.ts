@@ -60,10 +60,7 @@ export const statBlock = v.object({
   source: v.optional(v.string()),
 });
 
-/**
- * Heavy media. Never preloaded, and replaced by a clickable placeholder when
- * the reader has data saver on (CDC §2.2).
- */
+/** Videos start loading only on request. */
 export const videoBlock = v.object({
   type: v.literal("video"),
   title: v.string(),
@@ -128,8 +125,14 @@ export const linkValidator = v.object({
   url: v.string(),
 });
 
+export const uploadFormat = v.union(
+  v.literal("webp"),
+  v.literal("jpeg"),
+  v.literal("png")
+);
+
 export const mediaVariantValidator = v.object({
-  format: v.union(v.literal("avif"), v.literal("webp")),
+  format: v.union(v.literal("avif"), uploadFormat),
   w: v.number(),
   h: v.number(),
   bytes: v.number(),
@@ -137,11 +140,10 @@ export const mediaVariantValidator = v.object({
 
 /**
  * A rendition uploaded from the back office and held in Convex file storage.
- * WebP only: the browser encodes it before sending, and browsers do not
- * write AVIF.
+ * Keep the actual MIME subtype if the browser cannot write WebP.
  */
 export const storedRenditionValidator = v.object({
-  format: v.literal("webp"),
+  format: uploadFormat,
   w: v.number(),
   h: v.number(),
   bytes: v.number(),
@@ -165,6 +167,7 @@ export type ArticleSummary = {
   authorSlug: string;
   authorName: string;
   heroMediaKey?: string;
+  otherMediaKeys?: string[];
   publishedAt: number;
   readingMinutes: number;
   origin: "redaction" | "partenaire";

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { SEARCH_MIN, searchTerm } from "@/lib/public-search";
 import { searchArticles } from "@/lib/content/server";
 
 /**
@@ -16,14 +17,11 @@ import { searchArticles } from "@/lib/content/server";
 
 export const dynamic = "force-dynamic";
 
-const MAX_TERM_LENGTH = 120;
-
 export async function GET(request: Request) {
-  const term = (new URL(request.url).searchParams.get("q") ?? "")
-    .trim()
-    .slice(0, MAX_TERM_LENGTH);
+  const params = new URL(request.url).searchParams;
+  const term = searchTerm(params.get("q"));
 
-  if (term.length < 2) {
+  if (term.length < SEARCH_MIN) {
     return NextResponse.json(
       { term, results: [] },
       { headers: { "Cache-Control": "no-store" } }
@@ -31,8 +29,7 @@ export async function GET(request: Request) {
   }
 
   try {
-    const locale =
-      new URL(request.url).searchParams.get("lang") === "en" ? "en" : "fr";
+    const locale = params.get("lang") === "en" ? "en" : "fr";
     const results = await searchArticles(term, undefined, 8, locale);
     return NextResponse.json(
       {

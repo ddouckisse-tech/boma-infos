@@ -586,6 +586,12 @@ export default defineSchema({
     title: v.string(),
     dek: v.string(),
     body: v.array(blockValidator),
+    photos: v.optional(
+      v.object({
+        heroMediaKey: v.optional(v.string()),
+        galleryMediaKeys: v.array(v.string()),
+      })
+    ),
     status: articleStatus,
   }).index("by_article", ["articleId", "at"]),
 

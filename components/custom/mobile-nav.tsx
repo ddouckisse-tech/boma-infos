@@ -5,7 +5,6 @@ import Link from "next/link";
 import { ChevronDown, Menu } from "lucide-react";
 import { CloseButton } from "@/components/custom/close-button";
 import { Modal } from "@/components/custom/modal";
-import { DataSaverToggle } from "@/components/custom/data-saver-toggle";
 import { usePreferences } from "@/components/providers/preferences-provider";
 import { categoryLabel, navigationLabel } from "@/lib/i18n";
 import { sectionHref, subSectionHref, type Section } from "@/lib/navigation";
@@ -141,10 +140,6 @@ export function MobileNav({
             </li>
           </ul>
         </nav>
-
-        <div className="flex flex-col gap-4 border-t border-border p-4">
-          <DataSaverToggle variant="block" />
-        </div>
       </Modal>
     </>
   );

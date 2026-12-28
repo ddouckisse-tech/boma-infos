@@ -21,7 +21,7 @@ import {
 // Littéral et non `REVALIDATE_SECONDS` : Next analyse statiquement les
 // exports de configuration de segment et n'en résout pas les identifiants
 // importés. La valeur de référence est dans `lib/content/server.ts`.
-export const revalidate = 300;
+export const revalidate = 60;
 export const dynamicParams = true;
 
 /**

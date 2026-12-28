@@ -1,6 +1,6 @@
 import { getLatest, REVALIDATE_SECONDS } from "@/lib/content/server";
 import { isDemoArticle } from "@/lib/content/demo";
-import { fallbackVariant, getMediaAsset, variantUrl } from "@/lib/media";
+import { fallbackVariant, coverFor, variantUrl } from "@/lib/media";
 import {
   absoluteUrl,
   PUBLISHER_NAME,
@@ -37,7 +37,7 @@ export async function GET() {
   const items = articles
     .map((article) => {
       const url = absoluteUrl(`/article/${article.slug}`);
-      const cover = getMediaAsset(article.heroMediaKey);
+      const cover = coverFor(article);
       const image = cover?.webp.length
         ? fallbackVariant(cover, 960)
         : undefined;
@@ -51,7 +51,7 @@ export async function GET() {
       <description>${escape(article.dek)}</description>${
         cover && image
           ? `
-      <enclosure url="${escape(new URL(variantUrl(cover, image.w, "webp"), url).href)}" type="image/webp" length="${image.bytes}"/>`
+      <enclosure url="${escape(new URL(variantUrl(cover, image.w, "webp"), url).href)}" type="image/${cover.formats?.[image.w] ?? "webp"}" length="${image.bytes}"/>`
           : ""
       }
     </item>`;

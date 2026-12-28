@@ -2,7 +2,13 @@ import { LocalizedText } from "@/components/custom/localized-text";
 import { HeavyMedia } from "@/components/custom/heavy-media";
 import { ResponsiveImage } from "@/components/custom/responsive-image";
 import { RichText } from "@/components/custom/rich-text";
-import { getMediaAsset, SIZES, type MediaAsset } from "@/lib/media";
+import {
+  fallbackVariant,
+  getMediaAsset,
+  SIZES,
+  variantUrl,
+  type MediaAsset,
+} from "@/lib/media";
 import { slugifyHeading } from "@/lib/headings";
 import type { Block } from "@/convex/model/content";
 
@@ -73,29 +79,52 @@ function StatBlock({
   );
 }
 
-function Figure({ media, caption }: { media?: MediaAsset; caption?: string }) {
+export function ArticlePhoto({
+  media,
+  caption,
+  cover = false,
+}: {
+  media?: MediaAsset;
+  caption?: string;
+  cover?: boolean;
+}) {
   if (!media) return null;
+  const full = fallbackVariant(media, media.width);
+  if (!full) return null;
   const legend = caption ?? media.caption;
 
   return (
-    <figure className="my-8">
-      <ResponsiveImage
-        media={media}
-        sizes={SIZES.inline}
-        maxWidth={768}
-        wrapperClassName="aspect-video"
-      />
+    <figure className={cover ? "mt-5 md:mt-7" : "my-8"}>
+      <a
+        className="block cursor-zoom-in rounded-sm"
+        target="_blank"
+        rel="noopener noreferrer"
+        href={variantUrl(media, full.w, "webp")}
+      >
+        <span className="sr-only">
+          <LocalizedText
+            fr="Agrandir la photo dans un nouvel onglet"
+            en="Open full-size photo in a new tab"
+          />
+          {" — "}
+        </span>
+        <ResponsiveImage
+          media={media}
+          sizes={cover ? SIZES.articleHero : SIZES.inline}
+          editorial
+          natural
+          priority={cover}
+          wrapperClassName={cover ? "news-article__photo" : "news-inline-photo"}
+        />
+      </a>
       {(legend || media.credit) && (
-        <figcaption className="mt-2 type-small text-muted-foreground">
+        <figcaption className="mt-2 max-w-reading type-small text-muted-foreground">
           {legend}
           {media.credit && (
-            <>
-              {legend ? " " : ""}
-              <span className="text-muted-foreground">
-                ({media.credit}
-                {media.license ? `, ${media.license}` : ""})
-              </span>
-            </>
+            <span>
+              {legend ? " " : ""}({media.credit}
+              {media.license ? `, ${media.license}` : ""})
+            </span>
           )}
         </figcaption>
       )}
@@ -181,7 +210,7 @@ export function ArticleBody({
 
           case "image":
             return (
-              <Figure
+              <ArticlePhoto
                 key={key}
                 media={mediaFor(block.mediaKey)}
                 caption={block.caption}

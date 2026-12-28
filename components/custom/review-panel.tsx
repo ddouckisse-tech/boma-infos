@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMutation } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import { CheckCircle2, PencilLine, Send, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
@@ -14,7 +15,17 @@ import {
   TextField,
 } from "@/components/custom/form-field";
 import { MediaPicker } from "@/components/custom/media-picker";
-import { humanError } from "@/lib/private";
+import { formatDateTime, humanError } from "@/lib/private";
+
+/** A datetime-local input displays a wall-clock time, not UTC. */
+function localDateInput(timestamp?: number) {
+  if (!timestamp) return "";
+  const date = new Date(timestamp);
+  if (!Number.isFinite(date.getTime())) return "";
+  return new Date(timestamp - date.getTimezoneOffset() * 60_000)
+    .toISOString()
+    .slice(0, 16);
+}
 
 /**
  * Review of a company deposit — CDC §3.4 (`ReviewPanel`), §4.4 step 4.
@@ -41,6 +52,11 @@ export function ReviewPanel({
   requestedPublishAt?: number;
 }) {
   const router = useRouter();
+  const viewer = useQuery(api.accounts.me, {});
+  // The parent subscribes to the same Convex query. Show the deposited photo
+  // that would otherwise be chosen silently on the server.
+  const submission = useQuery(api.portal.submission, { id: submissionId });
+  const depositedPhoto = submission?.mediaKeys[0] ?? "";
   const startReview = useMutation(api.portal.startReview);
   const requestChanges = useMutation(api.portal.requestChanges);
   const reject = useMutation(api.portal.reject);
@@ -49,17 +65,14 @@ export function ReviewPanel({
 
   const [comment, setComment] = useState("");
   const [reason, setReason] = useState("");
-  const [categorySlug, setCategorySlug] = useState(
-    suggestedCategorySlug || categories[0]?.value || ""
-  );
-  const [authorSlug, setAuthorSlug] = useState(authors[0]?.value ?? "");
+  const [chosenCategory, setCategorySlug] = useState(suggestedCategorySlug);
+  const [chosenAuthor, setAuthorSlug] = useState<string>();
   const [heroMediaKey, setHeroMediaKey] = useState("");
   const [schedule, setSchedule] = useState(false);
-  const [publishAt, setPublishAt] = useState(
-    requestedPublishAt
-      ? new Date(requestedPublishAt).toISOString().slice(0, 16)
-      : ""
+  const [publishAt, setPublishAt] = useState(() =>
+    localDateInput(requestedPublishAt)
   );
+  const [dateError, setDateError] = useState("");
   const [busy, setBusy] = useState(false);
 
   const run = async (task: () => Promise<void>, success: string) => {
@@ -74,7 +87,79 @@ export function ReviewPanel({
     setBusy(false);
   };
 
-  const decided = status === "published" || status === "scheduled";
+  if (status === "published" || status === "scheduled") {
+    return (
+      <p className="type-small text-muted-foreground">
+        {status === "published"
+          ? "Ce dépôt est déjà publié."
+          : "Ce dépôt est déjà programmé."}{" "}
+        <Link
+          className="font-medium text-primary underline"
+          href={`/redaction/articles?statut=${status}`}
+        >
+          Retrouver l’article dans la rédaction
+        </Link>
+      </p>
+    );
+  }
+  if (
+    status !== "submitted" &&
+    status !== "in_review" &&
+    status !== "rejected"
+  ) {
+    return (
+      <p className="type-small text-muted-foreground">
+        {status === "changes_requested"
+          ? "En attente de la nouvelle version de l’entreprise."
+          : "L’entreprise doit soumettre son brouillon avant toute décision."}
+      </p>
+    );
+  }
+
+  const allowed = categories.filter(
+    ({ value }) =>
+      viewer &&
+      (viewer.roleSlug === "administrateur" ||
+        !viewer.sectionSlugs.length ||
+        viewer.sectionSlugs.includes(value))
+  );
+  const category = allowed.find(({ value }) => value === chosenCategory);
+  const author = authors.find(
+    ({ value }) => value === (chosenAuthor ?? viewer?.authorSlug)
+  );
+  const confirmPublication = (now: number) => {
+    if (busy || !category || !author) return;
+    const timestamp = schedule ? new Date(publishAt).getTime() : undefined;
+    if (
+      timestamp !== undefined &&
+      (!Number.isFinite(timestamp) || timestamp <= now)
+    ) {
+      setDateError("Choisissez une date et une heure à venir.");
+      return;
+    }
+    const question = timestamp
+      ? `Programmer ce dépôt pour le ${formatDateTime(timestamp)} (heure de cet appareil)`
+      : "Publier ce dépôt maintenant";
+    if (
+      !window.confirm(
+        `${question} dans « ${category.label} » sous la signature de ${author.label} ?`
+      )
+    )
+      return;
+    void run(
+      async () => {
+        await publish({
+          id: submissionId,
+          categorySlug: category.value,
+          authorSlug: author.value,
+          heroMediaKey: heroMediaKey || undefined,
+          schedule,
+          publishAt: timestamp,
+        });
+      },
+      schedule ? "Dépôt programmé." : "Dépôt publié."
+    );
+  };
 
   return (
     <div className="grid gap-6">
@@ -82,8 +167,7 @@ export function ReviewPanel({
         <section className="rounded-md border border-border bg-card p-4">
           <h3 className="font-display type-h3">Prendre en charge</h3>
           <p className="mt-1 type-small text-muted-foreground">
-            Passe le dépôt en revue et prévient l&apos;entreprise que
-            quelqu&apos;un s&apos;en occupe.
+            Signalez à la rédaction que vous examinez ce dépôt.
           </p>
           <ActionButton
             type="button"
@@ -105,7 +189,8 @@ export function ReviewPanel({
         <section className="rounded-md border border-border bg-card p-4">
           <h3 className="font-display type-h3">Rouvrir</h3>
           <p className="mt-1 type-small text-muted-foreground">
-            Remet le dépôt entre les mains de l&apos;entreprise pour retravail.
+            L’entreprise pourra modifier le dépôt avant de le soumettre à
+            nouveau.
           </p>
           <ActionButton
             type="button"
@@ -123,85 +208,93 @@ export function ReviewPanel({
         </section>
       ) : (
         <>
-          <section className="rounded-md border border-border bg-card p-4">
-            <h3 className="flex items-center gap-2 font-display type-h3">
-              <CheckCircle2
-                aria-hidden="true"
-                className="size-5 text-success-token"
-              />
-              {decided ? "Republier / reprogrammer" : "Accepter et publier"}
-            </h3>
-            <p className="mt-1 type-small text-muted-foreground">
-              L&apos;article créé porte l&apos;origine « partenaire » et donc la
-              mention « Contenu partenaire ». Ce champ est écrit par la
-              rédaction&nbsp;; l&apos;entreprise ne peut pas l&apos;enlever.
-            </p>
-            <div className="mt-4 grid gap-4 sm:grid-cols-2">
-              <SelectField
-                label="Rubrique de publication"
-                value={categorySlug}
-                onChange={(event) => setCategorySlug(event.target.value)}
-                options={categories}
-              />
-              <SelectField
-                label="Signature"
-                value={authorSlug}
-                onChange={(event) => setAuthorSlug(event.target.value)}
-                options={authors}
-              />
-              <MediaPicker
-                label="Média principal"
-                value={heroMediaKey}
-                onChange={setHeroMediaKey}
-                className="sm:col-span-2"
-              />
-              <div className="grid gap-2">
-                <label className="flex items-center gap-2 type-small font-medium touch-target">
-                  <input
-                    type="checkbox"
-                    checked={schedule}
-                    onChange={(event) => setSchedule(event.target.checked)}
-                    className="size-4"
-                  />
-                  Programmer au lieu de publier
-                </label>
-                {schedule && (
-                  <TextField
-                    label="Date et heure"
-                    type="datetime-local"
-                    value={publishAt}
-                    onChange={(event) => setPublishAt(event.target.value)}
-                  />
-                )}
+          {viewer?.permissions.includes("articles:publish") && (
+            <section className="rounded-md border border-border bg-card p-4">
+              <h3 className="flex items-center gap-2 font-display type-h3">
+                <CheckCircle2
+                  aria-hidden="true"
+                  className="size-5 text-success-token"
+                />
+                {schedule ? "Valider et programmer" : "Valider et publier"}
+              </h3>
+              <p className="mt-1 type-small text-muted-foreground">
+                L’article portera la mention « Contenu partenaire ».
+              </p>
+              <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                <SelectField
+                  label="Rubrique de publication"
+                  required
+                  value={category?.value ?? ""}
+                  onChange={(event) => setCategorySlug(event.target.value)}
+                  options={[
+                    {
+                      value: "",
+                      label: "Choisir une rubrique",
+                      disabled: true,
+                    },
+                    ...allowed,
+                  ]}
+                />
+                <SelectField
+                  label="Signature"
+                  required
+                  value={author?.value ?? ""}
+                  onChange={(event) => setAuthorSlug(event.target.value)}
+                  options={[
+                    {
+                      value: "",
+                      label: "Choisir une signature",
+                      disabled: true,
+                    },
+                    ...authors,
+                  ]}
+                />
+                <MediaPicker
+                  label="Photo de couverture"
+                  value={heroMediaKey || depositedPhoto}
+                  allowNone={!!heroMediaKey && heroMediaKey !== depositedPhoto}
+                  onChange={setHeroMediaKey}
+                  className="sm:col-span-2"
+                />
+                <div className="grid gap-2 sm:col-span-2">
+                  <label className="flex items-center gap-2 type-small font-medium touch-target">
+                    <input
+                      type="checkbox"
+                      checked={schedule}
+                      onChange={(event) => setSchedule(event.target.checked)}
+                      className="size-4"
+                    />
+                    Programmer pour plus tard
+                  </label>
+                  {schedule && (
+                    <TextField
+                      label="Date et heure de publication"
+                      type="datetime-local"
+                      required
+                      hint="Choisissez une date à venir dans le fuseau horaire de cet appareil."
+                      error={dateError}
+                      value={publishAt}
+                      onChange={(event) => {
+                        setDateError("");
+                        setPublishAt(event.target.value);
+                      }}
+                    />
+                  )}
+                </div>
               </div>
-            </div>
-            <ActionButton
-              type="button"
-              className="mt-4"
-              disabled={busy || !categorySlug || !authorSlug}
-              onClick={() =>
-                run(
-                  async () => {
-                    await publish({
-                      id: submissionId,
-                      categorySlug,
-                      authorSlug,
-                      heroMediaKey: heroMediaKey || undefined,
-                      schedule,
-                      publishAt:
-                        schedule && publishAt
-                          ? new Date(publishAt).getTime()
-                          : undefined,
-                    });
-                  },
-                  schedule ? "Dépôt programmé." : "Dépôt publié."
-                )
-              }
-            >
-              <Send aria-hidden="true" className="size-4" />
-              {schedule ? "Programmer" : "Publier maintenant"}
-            </ActionButton>
-          </section>
+              <ActionButton
+                type="button"
+                className="mt-4"
+                disabled={
+                  busy || !category || !author || (schedule && !publishAt)
+                }
+                onClick={() => confirmPublication(Date.now())}
+              >
+                <Send aria-hidden="true" className="size-4" />
+                {schedule ? "Programmer" : "Publier maintenant"}
+              </ActionButton>
+            </section>
+          )}
 
           <section className="rounded-md border border-warning-token/40 bg-card p-4">
             <h3 className="font-display type-h3">Demander des modifications</h3>
@@ -238,7 +331,7 @@ export function ReviewPanel({
               label="Motif du refus"
               required
               className="mt-3"
-              hint="Obligatoire, dix caractères au minimum. Le serveur refuse un refus sans motif."
+              hint="Expliquez votre décision à l’entreprise en dix caractères au minimum."
               value={reason}
               onChange={(event) => setReason(event.target.value)}
             />

@@ -10,6 +10,7 @@ import { Section } from "@/components/custom/section";
 import { SearchForm } from "@/components/custom/search-form";
 import { getLatest, searchArticles } from "@/lib/content/server";
 import { SITE } from "@/lib/site";
+import { SEARCH_MIN, searchTerm } from "@/lib/public-search";
 
 export const metadata: Metadata = {
   title: "Recherche",
@@ -36,18 +37,21 @@ export default async function SearchPage({
       ? "en"
       : "fr";
   const raw = params.q;
-  const term = (Array.isArray(raw) ? raw[0] : (raw ?? "")).trim().slice(0, 120);
+  const term = searchTerm(Array.isArray(raw) ? raw[0] : raw);
+  const searchable = term.length >= SEARCH_MIN;
 
-  const results =
-    term.length >= 2 ? await searchArticles(term, undefined, 30, locale) : [];
+  const results = searchable
+    ? await searchArticles(term, undefined, 30, locale)
+    : [];
   const suggestions =
-    term.length >= 2 && results.length === 0 ? await getLatest(3) : [];
+    searchable && results.length === 0 ? await getLatest(3) : [];
 
   return (
     <>
       <PageHeader
+        className="[overflow-wrap:anywhere]"
         title={
-          term ? (
+          searchable ? (
             <>
               <span className="lc-fr" lang="fr">
                 Résultats pour « {term} »
@@ -61,15 +65,15 @@ export default async function SearchPage({
           )
         }
         description={
-          term.length >= 2 ? (
+          searchable ? (
             <>
               <span className="lc-fr" lang="fr">
                 {results.length} article{results.length > 1 ? "s" : ""}{" "}
                 correspond{results.length > 1 ? "ent" : ""} à votre recherche.
               </span>
               <span className="lc-en" lang="en">
-                {results.length} article{results.length === 1 ? "" : "s"} match
-                your search.
+                {results.length} article
+                {results.length === 1 ? " matches" : "s match"} your search.
               </span>
             </>
           ) : (
@@ -86,7 +90,7 @@ export default async function SearchPage({
         <SearchForm defaultValue={term} />
       </Section>
 
-      {term.length >= 2 && (
+      {searchable && (
         <Section width="reading" spacing="compact">
           {results.length === 0 ? (
             <>

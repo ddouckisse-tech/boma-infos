@@ -9,9 +9,9 @@ const workerSource = readFileSync(
   "utf8"
 );
 const CACHE_NAMES = {
-  shell: "bomainfos-shell-v4",
-  pages: "bomainfos-pages-v4",
-  assets: "bomainfos-assets-v4",
+  shell: "bomainfos-shell-v5",
+  pages: "bomainfos-pages-v5",
+  assets: "bomainfos-assets-v5",
 };
 const keyOf = (request: string | { url: string }) =>
   new URL(typeof request === "string" ? request : request.url, ORIGIN).href;
@@ -295,7 +295,9 @@ test("activation removes only previous BOMA cache names and claims clients", asy
     ...foreign,
     "bomainfos-pages-v3",
     "bomainfos-assets-v2",
-    "bomainfos-old-v4",
+    "bomainfos-shell-v4",
+    "bomainfos-pages-v4",
+    "bomainfos-assets-v4",
   ])
     await h.storage.open(name);
   await h.lifecycle("activate");
@@ -308,7 +310,7 @@ test("activation removes only previous BOMA cache names and claims clients", asy
   assert.equal(h.handlers.has("notificationclick"), false);
 });
 
-test("the page cache stays at forty entries and media purge only clears BOMA assets", async () => {
+test("the page cache stays at forty entries", async () => {
   const h = workerHarness();
   for (let index = 0; index < 43; index += 1)
     await h.dispatch(`/article-${index}`)!;
@@ -316,12 +318,17 @@ test("the page cache stays at forty entries and media purge only clears BOMA ass
   assert.equal(pages.entries.size, 40);
   assert.equal(pages.entries.has(keyOf("/article-0")), false);
   assert.equal(pages.entries.has(keyOf("/article-42")), true);
-  await h.storage.open(CACHE_NAMES.assets);
-  await h.storage.open("other-assets");
-  await h.lifecycle("message", { type: "purge-medias" });
-  assert.equal(h.buckets.has(CACHE_NAMES.assets), false);
-  assert.equal(h.buckets.has(CACHE_NAMES.pages), true);
-  assert.equal(h.buckets.has("other-assets"), true);
+});
+
+test("old low-resolution assets are not reused under their original URL", async () => {
+  const h = workerHarness();
+  const url = "/medias/port-owendo-1280.webp";
+  const old = await h.storage.open("bomainfos-assets-v4");
+  await old.put(url, new Response("480px"));
+  await h.lifecycle("activate");
+  h.setNetwork(async () => new Response("1280px"));
+  assert.equal(await (await h.dispatch(url, "cors")!).text(), "1280px");
+  assert.equal(h.stats.network, 1);
 });
 
 test("immutable assets use their own cache but private assets never enter it", async () => {

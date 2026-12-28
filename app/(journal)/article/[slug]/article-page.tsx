@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { Advertising } from "@/components/custom/advertising";
 import { ReadingRail } from "@/components/custom/reading-rail";
-import { ArticleBody } from "@/components/custom/article-body";
+import { ArticleBody, ArticlePhoto } from "@/components/custom/article-body";
 import { ArticleCard } from "@/components/custom/article-card";
 import {
   AuthorByline,
@@ -14,7 +14,6 @@ import { Container } from "@/components/custom/container";
 import { KeyPoints } from "@/components/custom/key-points";
 import { LocalizedText } from "@/components/custom/localized-text";
 import { PartnerTag } from "@/components/custom/partner-tag";
-import { ResponsiveImage } from "@/components/custom/responsive-image";
 import { AudienceBeacon } from "@/components/custom/audience-beacon";
 import { ShareBar } from "@/components/custom/share-bar";
 import {
@@ -22,7 +21,7 @@ import {
   NewsArticleStructuredData,
 } from "@/components/custom/structured-data";
 import { TableOfContents } from "@/components/custom/table-of-contents";
-import type { ArticleDetail } from "@/convex/model/content";
+
 import {
   articleImageSources,
   socialImageSize,
@@ -34,12 +33,7 @@ import { articlePath } from "@/lib/article-locale";
 import { categoryLabel, localize } from "@/lib/i18n";
 import type { LocaleChoice } from "@/lib/preferences";
 import { formatViews } from "@/lib/format";
-import {
-  fallbackVariant,
-  getMediaAsset,
-  SIZES,
-  type MediaAsset,
-} from "@/lib/media";
+import { getMediaAsset } from "@/lib/media";
 import { sectionHref, subSectionHref } from "@/lib/navigation";
 import {
   absoluteUrl,
@@ -51,59 +45,6 @@ import {
 const formatViewsEn = (views: number) =>
   `${new Intl.NumberFormat("en-GB").format(views)} ${views === 1 ? "view" : "views"}`;
 
-const ARTICLE_HERO_WIDTH = 960;
-const ARTICLE_UPLOAD_BUDGET = 72 * 1024;
-
-function articleMediaFor(article: ArticleDetail) {
-  const widths = new Map<string, number>();
-  if (article.heroMediaKey)
-    widths.set(article.heroMediaKey, ARTICLE_HERO_WIDTH);
-
-  for (const block of article.body) {
-    if (block.type !== "image" && block.type !== "video") continue;
-    const key = block.type === "image" ? block.mediaKey : block.posterMediaKey;
-    if (!widths.has(key)) widths.set(key, 768);
-  }
-
-  const uploads = [...widths].flatMap(([key, width]) => {
-    const media = getMediaAsset(key);
-    if (!media?.urls || media.webp.length === 0) return [];
-    return [{ key, media, width, preferred: fallbackVariant(media, width) }];
-  });
-  const preferredBytes = uploads.reduce(
-    (sum, { preferred }) => sum + preferred.bytes,
-    0
-  );
-  if (preferredBytes <= ARTICLE_UPLOAD_BUDGET) return getMediaAsset;
-
-  // Reserve the smallest rendition for each picture, then allot more of the
-  // remaining transfer budget to the lead. Originals stay available for sharing.
-  const minimumBytes = uploads.reduce(
-    (sum, { media }) => sum + media.webp[0].bytes,
-    0
-  );
-  const available = Math.max(0, ARTICLE_UPLOAD_BUDGET - minimumBytes);
-  const totalWeight = uploads.reduce(
-    (sum, { key }) => sum + (key === article.heroMediaKey ? 2 : 1),
-    0
-  );
-  const capped = new Map<string, MediaAsset>();
-
-  for (const { key, media, width } of uploads) {
-    const smallest = media.webp[0];
-    const weight = key === article.heroMediaKey ? 2 : 1;
-    const limit =
-      smallest.bytes + Math.floor((available * weight) / totalWeight);
-    const webp = media.webp.filter(
-      (variant) => variant.w <= width && variant.bytes <= limit
-    );
-    capped.set(key, { ...media, webp: webp.length ? webp : [smallest] });
-  }
-
-  return (key: string | undefined) =>
-    (key && capped.get(key)) || getMediaAsset(key);
-}
-
 /**
  * Article page — the most important page of the site (CDC §4.2).
  *
@@ -112,8 +53,7 @@ function articleMediaFor(article: ArticleDetail) {
  * the hierarchy under it — the legacy template put the headline in an `<h3>`,
  * below footer blocks marked up as `<h2>`, on all 1 019 articles.
  *
- * Statically generated for every published slug, revalidated every five
- * minutes; a slug published after the build renders on demand and is then
+ * Statically generated for every published slug, revalidated every minute; a slug published after the build renders on demand and is then
  * cached like the others.
  */
 
@@ -132,7 +72,7 @@ export async function articleMetadata(
   const english = original.english;
   if (locale === "en" && !english) {
     return {
-      title: "English translation pending",
+      title: original.title,
       alternates: { canonical: articlePath(slug, "fr") },
       robots: { index: false, follow: true },
     };
@@ -217,37 +157,33 @@ export async function ArticlePage({
   if (!original) notFound();
 
   const english = locale === "en" ? original.english : undefined;
-  if (locale === "en" && !english) {
-    return (
-      <Container width="reading" className="py-12" as="article">
-        <div lang="en">
-          <h1 className="font-display type-h1">English translation pending</h1>
-          <p className="mt-4 type-body">
-            The English version of this article is being prepared.
-          </p>
-          <a
-            href={`${articlePath(slug)}?original=1`}
-            className="mt-4 inline-flex items-center type-small font-semibold text-accent underline touch-target"
-          >
-            Read the original in French
-          </a>
-        </div>
-      </Container>
-    );
-  }
+  if (locale === "en" && !english) redirect(`${articlePath(slug)}?original=1`);
   const article = english ? { ...original, ...english } : original;
 
   const demo = isDemoArticle(article.slug);
   const related = (await getRelated(slug, 2)).filter(
     (item) => demo || !isDemoArticle(item.slug)
   );
-  const resolveMedia = articleMediaFor(article);
+
   const mediaFor = (key: string | undefined) => {
-    const asset = resolveMedia(key);
+    const asset = getMediaAsset(key, article);
     const text = key && english?.media[key];
     return asset && text ? { ...asset, ...text } : asset;
   };
-  const hero = mediaFor(article.heroMediaKey);
+  const inlineKeys = new Set(
+    article.body.flatMap((block) =>
+      block.type === "image"
+        ? [block.mediaKey]
+        : block.type === "video"
+          ? [block.posterMediaKey]
+          : []
+    )
+  );
+  const gallery = [...new Set(article.galleryMediaKeys)]
+    .filter((key) => !inlineKeys.has(key))
+    .flatMap((key) => mediaFor(key) ?? []);
+  const hero = mediaFor(article.heroMediaKey) ?? gallery[0];
+  const remainingPhotos = gallery.filter((photo) => photo.id !== hero?.id);
   const path = articlePath(article.slug, locale);
   const url = absoluteUrl(path);
   const section = categoryLabel(
@@ -397,28 +333,7 @@ export async function ArticlePage({
             </div>
           </div>
 
-          {hero && (
-            <figure className="mt-5 md:mt-7">
-              <ResponsiveImage
-                media={hero}
-                sizes={SIZES.articleHero}
-                maxWidth={ARTICLE_HERO_WIDTH}
-                wrapperClassName="news-article__photo"
-                priority
-              />
-              {(hero.caption || hero.credit) && (
-                <figcaption className="mt-2 max-w-reading type-small text-muted-foreground">
-                  {hero.caption}
-                  {hero.credit && (
-                    <span>
-                      {hero.caption ? " " : ""}({hero.credit}
-                      {hero.license ? `, ${hero.license}` : ""})
-                    </span>
-                  )}
-                </figcaption>
-              )}
-            </figure>
-          )}
+          <ArticlePhoto media={hero} cover />
         </Container>
 
         <Container className="news-article__frame py-6 md:py-9">
@@ -478,6 +393,22 @@ export async function ArticlePage({
                   sourceBlocks={original.body}
                   mediaFor={mediaFor}
                 />
+              )}
+
+              {remainingPhotos.length > 0 && (
+                <section
+                  aria-label={
+                    locale === "en" ? "Photo gallery" : "Galerie photos"
+                  }
+                  className="mt-10 border-t border-border pt-5"
+                >
+                  <h2 className="font-display type-h2">
+                    <LocalizedText fr="En images" en="In pictures" />
+                  </h2>
+                  {remainingPhotos.map((photo) => (
+                    <ArticlePhoto key={photo.id} media={photo} />
+                  ))}
+                </section>
               )}
 
               {article.tags.length > 0 && (

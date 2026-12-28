@@ -8,7 +8,7 @@ import { PartnerTag } from "@/components/custom/partner-tag";
 import { ResponsiveImage } from "@/components/custom/responsive-image";
 import { formatDate, formatReadingTime, isoDate } from "@/lib/format";
 import { localeDate } from "@/lib/i18n";
-import { getMediaAsset, SIZES } from "@/lib/media";
+import { coverFor, SIZES } from "@/lib/media";
 import { cn } from "@/lib/utils";
 import type { ArticleSummary } from "@/convex/model/content";
 
@@ -27,7 +27,7 @@ type ArticleCardProps = {
   /**
    * `card` — picture on top, used in grids.
    * `list` — picture beside the headline, used in a column.
-   * `compact` — headline only, used in sidebars and "latest" rails.
+   * `compact` — thumbnail and headline, used in sidebars and "latest" rails.
    */
   variant?: "card" | "list" | "compact";
   /** Hides the section marker where the surrounding block already states it. */
@@ -35,7 +35,7 @@ type ArticleCardProps = {
   className?: string;
   /** Raises the headline to <h2>; default is <h3>. */
   headingLevel?: 2 | 3;
-  /** Keeps deep home-page sections textual to stay within the mobile budget. */
+  /** The caller may explicitly request a text-only list. */
   showImage?: boolean;
 };
 
@@ -65,7 +65,7 @@ export function ArticleCard({
   headingLevel = 3,
   showImage = true,
 }: ArticleCardProps) {
-  const media = getMediaAsset(article.heroMediaKey);
+  const media = coverFor(article);
   const Heading = headingLevel === 2 ? "h2" : "h3";
 
   const meta = (
@@ -88,21 +88,39 @@ export function ArticleCard({
 
   if (variant === "compact") {
     return (
-      <article className={cn("group/card relative py-3", className)}>
-        <Heading className="news-brief-title font-display text-pretty">
-          <ArticleLink
-            slug={article.slug}
-            className="underline-offset-4 after:absolute after:inset-0 hover:underline"
-          >
-            <EditorialText
-              fr={article.title}
-              en={article.englishSummary?.title}
-            />
-          </ArticleLink>
-        </Heading>
-        <div className="mt-1 flex flex-wrap items-center gap-x-2">
-          {article.origin === "partenaire" && <PartnerTag size="small" />}
-          {meta}
+      <article
+        className={cn(
+          "group/card relative py-4",
+          showImage && media && "news-brief",
+          className
+        )}
+      >
+        {showImage && media && (
+          <ResponsiveImage
+            editorial
+            media={media}
+            sizes="(min-width: 1024px) 96px, 112px"
+            alt=""
+            wrapperClassName="news-brief__image"
+          />
+        )}
+        <div className="min-w-0">
+          <Heading className="news-brief-title font-display text-pretty">
+            <ArticleLink
+              slug={article.slug}
+              hasEnglish={!!article.englishSummary}
+              className="underline-offset-4 after:absolute after:inset-0 hover:underline"
+            >
+              <EditorialText
+                fr={article.title}
+                en={article.englishSummary?.title}
+              />
+            </ArticleLink>
+          </Heading>
+          <div className="mt-1 flex flex-wrap items-center gap-x-2">
+            {article.origin === "partenaire" && <PartnerTag size="small" />}
+            {meta}
+          </div>
         </div>
       </article>
     );
@@ -125,7 +143,7 @@ export function ArticleCard({
               media={media}
               alt=""
               sizes={SIZES.thumb}
-              maxWidth={240}
+              editorial
               wrapperClassName="aspect-[4/3] sm:aspect-video"
             />
           </div>
@@ -153,6 +171,7 @@ export function ArticleCard({
           <Heading className="mt-1 font-display type-h3 text-balance">
             <ArticleLink
               slug={article.slug}
+              hasEnglish={!!article.englishSummary}
               className="underline-offset-4 after:absolute after:inset-0 hover:underline"
             >
               <EditorialText
@@ -182,7 +201,7 @@ export function ArticleCard({
           media={media}
           alt=""
           sizes={SIZES.card}
-          maxWidth={640}
+          editorial
           wrapperClassName="aspect-video"
         />
       )}
@@ -204,6 +223,7 @@ export function ArticleCard({
         <Heading className="font-display type-h3 text-pretty">
           <ArticleLink
             slug={article.slug}
+            hasEnglish={!!article.englishSummary}
             className="underline-offset-4 after:absolute after:inset-0 hover:underline"
           >
             <EditorialText

@@ -1,4 +1,5 @@
 import { Search } from "lucide-react";
+import { SEARCH_MAX, SEARCH_MIN } from "@/lib/public-search";
 import { LocalizedText } from "@/components/custom/localized-text";
 
 /**
@@ -66,6 +67,10 @@ function SearchFormFields({
           id={id}
           type="search"
           name="q"
+          enterKeyHint="search"
+          required
+          minLength={SEARCH_MIN}
+          maxLength={SEARCH_MAX}
           defaultValue={defaultValue}
           autoComplete="off"
           placeholder={placeholder}

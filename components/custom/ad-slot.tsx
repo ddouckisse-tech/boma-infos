@@ -64,16 +64,6 @@ const subscribeVisibility = (listener: () => void) => {
   return () => document.removeEventListener("visibilitychange", listener);
 };
 
-type DataConnection = EventTarget & { saveData?: boolean };
-const connection = () =>
-  (navigator as Navigator & { connection?: DataConnection }).connection;
-const savesConnectionData = () => connection()?.saveData === true;
-const subscribeConnection = (listener: () => void) => {
-  const network = connection();
-  network?.addEventListener("change", listener);
-  return () => network?.removeEventListener("change", listener);
-};
-
 type AdFrameProps = {
   creative: AdCreative;
   placement: AdPlacement;
@@ -313,16 +303,11 @@ function ActiveAdSlot({
   const [expired, setExpired] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const elapsed = useRef(0);
-  const { dataSaver, locale } = usePreferences();
+  const { locale } = usePreferences();
   const english = locale === "en";
   const prefersReducedMotion = useSyncExternalStore(
     subscribeMotion,
     reducedMotion,
-    serverTrue
-  );
-  const connectionSaver = useSyncExternalStore(
-    subscribeConnection,
-    savesConnectionData,
     serverTrue
   );
   const documentVisible = useSyncExternalStore(
@@ -338,13 +323,12 @@ function ActiveAdSlot({
     () => queue.filter((item) => !isCampaignDismissed(dismissals, item.id)),
     [queue, dismissals]
   );
-  const limited = prefersReducedMotion || dataSaver || connectionSaver;
   const exhausted = rotation.rotations >= AD_MAX_ROTATIONS;
   const running =
     viewportEnabled &&
     !expired &&
     !closed &&
-    !limited &&
+    !prefersReducedMotion &&
     !exhausted &&
     !paused &&
     !hovered &&
@@ -460,7 +444,7 @@ function ActiveAdSlot({
     dismissAdvertisement(placement, creative.id);
     (next ?? previous)?.focus({ preventScroll: true });
   };
-  const pauseLabel = limited
+  const pauseLabel = prefersReducedMotion
     ? english
       ? "Rotation paused according to your preferences"
       : "Rotation suspendue selon vos préférences"
@@ -503,7 +487,7 @@ function ActiveAdSlot({
                 aria-label={pauseLabel}
                 title={pauseLabel}
                 aria-pressed={paused}
-                disabled={limited || exhausted}
+                disabled={prefersReducedMotion || exhausted}
                 onClick={() => setPaused((value) => !value)}
               >
                 {paused ? (

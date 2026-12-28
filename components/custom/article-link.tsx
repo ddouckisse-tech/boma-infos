@@ -6,10 +6,16 @@ import { articlePath } from "@/lib/article-locale";
 
 export function ArticleLink({
   slug,
+  hasEnglish,
   ...props
 }: Omit<React.ComponentProps<typeof Link>, "href" | "prefetch"> & {
   slug: string;
+  hasEnglish?: boolean;
 }) {
   const { locale } = usePreferences();
-  return <Link {...props} href={articlePath(slug, locale)} prefetch={false} />;
+  const href =
+    locale === "en" && hasEnglish === false
+      ? `${articlePath(slug)}?original=1`
+      : articlePath(slug, locale);
+  return <Link {...props} href={href} prefetch={false} />;
 }

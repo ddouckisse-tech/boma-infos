@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { createContext, useRef, useState, type RefObject } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useConvexAuth, useQuery } from "convex/react";
@@ -38,6 +38,11 @@ import { ThemeToggle } from "@/components/custom/theme-toggle";
 import { usePreferences } from "@/components/providers/preferences-provider";
 
 type Area = "newsroom" | "portal";
+
+/** Allows the editor to protect unsaved changes on client-side navigation. */
+export const ArticleLeaveGuard = createContext<RefObject<() => boolean> | null>(
+  null
+);
 
 type Counts = {
   inReview: number;
@@ -279,6 +284,7 @@ export function PrivateShell({
   const router = useRouter();
   const [drawer, setDrawer] = useState(false);
   const [creating, setCreating] = useState(false);
+  const canLeave = useRef(() => true);
 
   const groups = (area === "newsroom" ? NEWSROOM : PORTAL)
     .map((group) => ({
@@ -324,6 +330,7 @@ export function PrivateShell({
   }
 
   const signOut = async () => {
+    if (!canLeave.current()) return;
     await authClient.signOut();
     router.replace("/connexion");
     router.refresh();
@@ -331,12 +338,44 @@ export function PrivateShell({
 
   const closeDrawer = () => setDrawer(false);
   const openCreate = () => {
+    if (!canLeave.current()) return;
     setDrawer(false);
     setCreating(true);
   };
 
   return (
-    <div className="flex min-h-dvh flex-col bg-surface-muted">
+    <div
+      className="flex min-h-dvh flex-col bg-surface-muted"
+      onClickCapture={(event) => {
+        // Includes the wordmark, mobile bar and drawer. Fragment links stay in the editor.
+        if (
+          event.button !== 0 ||
+          event.metaKey ||
+          event.ctrlKey ||
+          event.shiftKey ||
+          event.altKey
+        )
+          return;
+        const link =
+          event.target instanceof Element
+            ? event.target.closest("a[href]")
+            : null;
+        if (
+          !(link instanceof HTMLAnchorElement) ||
+          link.target === "_blank" ||
+          link.hasAttribute("download")
+        )
+          return;
+        if (
+          link.origin === location.origin &&
+          link.pathname !== pathname &&
+          !canLeave.current()
+        ) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      }}
+    >
       <header className="z-30 border-b border-border bg-background pt-[env(safe-area-inset-top)] lg:sticky lg:top-0">
         <Container
           width="wide"
@@ -451,7 +490,9 @@ export function PrivateShell({
           tabIndex={-1}
           className="min-w-0 flex-1 [overflow-wrap:anywhere] focus-visible:outline-none"
         >
-          {children}
+          <ArticleLeaveGuard.Provider value={canLeave}>
+            {children}
+          </ArticleLeaveGuard.Provider>
         </main>
       </Container>
 

@@ -16,7 +16,7 @@ import {
   withArticleSummaryEdition,
   withAuthorEdition,
 } from "@/lib/content/article-editions";
-import { registerMedia, type MediaAsset } from "@/lib/media";
+import type { MediaAsset } from "@/lib/media";
 
 /**
  * Server-side access to the journal.
@@ -33,11 +33,7 @@ import { registerMedia, type MediaAsset } from "@/lib/media";
 
 const url = process.env.NEXT_PUBLIC_CONVEX_URL;
 
-/**
- * Revalidation window of the editorial pages. A newsroom publishing about one
- * piece a day does not need a shorter one, and every second here is a page
- * served straight from cache.
- */
+/** Cache lifetime for feeds. News and article pages refresh every minute. */
 export const REVALIDATE_SECONDS = 300;
 
 class ContentUnavailableError extends Error {
@@ -74,69 +70,54 @@ async function run<Query extends FunctionReference<"query", "public">>(
 
 /* ------------------------------------------------------------------ médias */
 
-/**
- * Pictures uploaded from the back office (12/09/2026) are not in the static
- * manifest: their renditions live in Convex file storage. Before a page that
- * shows pictures renders, the ones published articles display are fetched
- * and registered with `lib/media.ts`, so `getMediaAsset` resolves them like
- * the demo library. Deduplicated per render pass by `cache()` and limited
- * to the articles displayed on the current page.
- */
-export const hydrateUploadedMedia = cache(
-  async (slugsJson: string): Promise<void> => {
-    const articleSlugs = JSON.parse(slugsJson) as string[];
-    const assets = await run(
-      api.library.publicAssets,
-      { articleSlugs },
-      "library.publicAssets"
-    );
-    registerMedia(
-      assets.map((asset): MediaAsset => ({
-        id: asset.key,
-        alt: asset.alt,
-        caption: asset.caption,
-        credit: asset.credit,
-        license: asset.license,
-        source: asset.source,
-        color: asset.color,
-        width: asset.width,
-        height: asset.height,
-        avif: [],
-        webp: asset.renditions.map(({ w, h, bytes }) => ({ w, h, bytes })),
-        urls: Object.fromEntries(
-          asset.renditions.map((r) => [`webp-${r.w}`, r.url])
-        ),
-      }))
-    );
-  }
-);
+/** Bind photos to the actual query results, including cached ISR and share routes.
+ * An unrelated render must never supply a missing or previously removed file. */
+const readAssets = cache(async (slugsJson: string): Promise<MediaAsset[]> => {
+  const assets = await run(
+    api.library.publicAssets,
+    { articleSlugs: JSON.parse(slugsJson) as string[] },
+    "library.publicAssets"
+  );
+  return assets.map(({ key, renditions, ...metadata }) => ({
+    ...metadata,
+    id: key,
+    avif: [],
+    // The fallback source set can mix WebP, JPEG and PNG. Only the local
+    // manifest uses a type-specific <source>; uploads use the response MIME.
+    webp: renditions.map(({ w, h, bytes }) => ({ w, h, bytes })),
+    formats: Object.fromEntries(renditions.map((r) => [r.w, r.format])),
+    urls: Object.fromEntries(renditions.map((r) => [`webp-${r.w}`, r.url])),
+  }));
+});
 
-/** Resolve only images referenced by the articles this page actually renders. */
 async function withMedia<T>(read: Promise<T>): Promise<T> {
   const result = await read;
+  const records = new Set<Record<string, unknown>>();
   const slugs = new Set<string>();
   const visit = (value: unknown): void => {
     if (!value || typeof value !== "object") return;
-    if (Array.isArray(value)) {
-      value.forEach(visit);
-      return;
-    }
     const record = value as Record<string, unknown>;
     if (
       typeof record.slug === "string" &&
       typeof record.categorySlug === "string"
     ) {
+      records.add(record);
       slugs.add(record.slug);
+      return;
     }
     Object.values(record).forEach(visit);
   };
   visit(result);
   const ordered = [...slugs].sort();
-  for (let offset = 0; offset < ordered.length; offset += 100) {
-    await hydrateUploadedMedia(
-      JSON.stringify(ordered.slice(offset, offset + 100))
+  const mediaAssets = new Map<string, MediaAsset>();
+  // Bound the file-storage reads even on pages with several galleries.
+  for (let offset = 0; offset < ordered.length; offset += 20) {
+    const page = await readAssets(
+      JSON.stringify(ordered.slice(offset, offset + 20))
     );
+    for (const asset of page) mediaAssets.set(asset.id, asset);
   }
+  for (const article of records) article.mediaAssets = mediaAssets;
   return result;
 }
 
@@ -188,7 +169,8 @@ export const getPublishedSlugs = cache(async () => {
   }
   return Promise.all(
     slugs.map(async (item) => {
-      if (item.hasEnglish || !hasBundledEditorialEdition(item.slug)) return item;
+      if (item.hasEnglish || !hasBundledEditorialEdition(item.slug))
+        return item;
       const article = await readArticleEdition(item.slug);
       return article?.english ? { ...item, hasEnglish: true as const } : item;
     })
@@ -306,7 +288,10 @@ export async function searchArticles(
       if (locale === "fr" || term.trim().length < 2)
         return matches.map(withArticleSummaryEdition);
       const found = new Map(
-        matches.map((article) => [article.slug, withArticleSummaryEdition(article)])
+        matches.map((article) => [
+          article.slug,
+          withArticleSummaryEdition(article),
+        ])
       );
       const missing = bundledEnglishSearch(term)
         .filter((slug) => !found.has(slug))

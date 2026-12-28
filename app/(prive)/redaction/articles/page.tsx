@@ -67,6 +67,7 @@ function ArticlesList() {
   const searchTerm = useDebouncedValue(term.trim());
   const [selected, setSelected] = useState<Id<"articles">[]>([]);
   const [creating, setCreating] = useState(false);
+  const [bulkBusy, setBulkBusy] = useState(false);
 
   const viewer = useQuery(api.accounts.me, {});
   const options = useQuery(api.newsroom.editorOptions, {});
@@ -92,21 +93,56 @@ function ArticlesList() {
     Boolean
   ).length;
 
-  const toggle = (id: string) =>
+  // A filter change or a concurrent edit must never act on an invisible row.
+  const visible = (rows ?? []).filter((row) => selected.includes(row._id));
+  const reset = () => {
+    setStatus("");
+    setCategorySlug("");
+    setAuthorSlug("");
+    setOrigin("");
+    setTerm("");
+    setSelected([]);
+  };
+
+  const toggle = (id: string) => {
+    if (bulkBusy) return;
+    if (visible.length >= 50 && !selected.includes(id as Id<"articles">)) {
+      toast.info("Sélectionnez 50 articles au maximum.");
+      return;
+    }
     setSelected((current) =>
       current.includes(id as Id<"articles">)
         ? current.filter((item) => item !== id)
         : [...current, id as Id<"articles">]
     );
+  };
 
   const bulk = async (next: "published" | "draft") => {
-    if (selected.length === 0) return;
+    const targets = visible.filter((row) => row.status !== next);
+    if (
+      !canPublish ||
+      bulkBusy ||
+      !targets.length ||
+      term.trim() !== searchTerm
+    )
+      return;
+    const action =
+      next === "published" ? "Publier maintenant" : "Repasser en brouillon";
+    const subject =
+      targets.length === 1
+        ? `« ${targets[0].title} »`
+        : `ces ${targets.length} articles`;
+    if (!window.confirm(`${action} ${subject} ?`)) return;
+    setBulkBusy(true);
     try {
-      const done = await setStatusMany({ ids: selected, status: next });
-      const message = `${done} sur ${selected.length} ${next === "published" ? "publié(s)" : "repassé(s) en brouillon"}.`;
-      if (next === "published" && done < selected.length) {
+      const done = await setStatusMany({
+        ids: targets.map((row) => row._id),
+        status: next,
+      });
+      const message = `${done} sur ${targets.length} ${next === "published" ? "publié(s)" : "repassé(s) en brouillon"}.`;
+      if (done < targets.length) {
         toast.warning(
-          `${message} Vérifiez le statut, le chapô, le texte et l’image des articles restants.`
+          `${message} Vérifiez vos droits${next === "published" ? ", le chapô, le texte et l’image" : ""} pour les articles restants.`
         );
       } else {
         toast.success(message);
@@ -114,6 +150,8 @@ function ArticlesList() {
       setSelected([]);
     } catch (error) {
       toast.error(humanError(error));
+    } finally {
+      setBulkBusy(false);
     }
   };
 
@@ -126,7 +164,7 @@ function ArticlesList() {
         <>
           <Link
             href={`/redaction/articles/${row._id}`}
-            className="type-body font-medium underline-offset-2 hover:underline"
+            className="block type-body font-semibold text-foreground underline-offset-2 hover:text-accent hover:underline"
           >
             {row.title}
           </Link>
@@ -164,13 +202,19 @@ function ArticlesList() {
       <SelectField
         label="Statut"
         value={status}
-        onChange={(event) => setStatus(event.target.value)}
+        onChange={(event) => {
+          setSelected([]);
+          setStatus(event.target.value);
+        }}
         options={STATUS_OPTIONS}
       />
       <SelectField
         label="Rubrique"
         value={categorySlug}
-        onChange={(event) => setCategorySlug(event.target.value)}
+        onChange={(event) => {
+          setSelected([]);
+          setCategorySlug(event.target.value);
+        }}
         options={[
           { value: "", label: "Toutes" },
           ...categories.map((row) => ({ value: row.slug, label: row.name })),
@@ -179,7 +223,10 @@ function ArticlesList() {
       <SelectField
         label="Signature"
         value={authorSlug}
-        onChange={(event) => setAuthorSlug(event.target.value)}
+        onChange={(event) => {
+          setSelected([]);
+          setAuthorSlug(event.target.value);
+        }}
         options={[
           { value: "", label: "Toutes" },
           ...(options?.authors ?? []).map((row) => ({
@@ -191,7 +238,10 @@ function ArticlesList() {
       <SelectField
         label="Origine"
         value={origin}
-        onChange={(event) => setOrigin(event.target.value)}
+        onChange={(event) => {
+          setSelected([]);
+          setOrigin(event.target.value);
+        }}
         options={[
           { value: "", label: "Toutes" },
           { value: "redaction", label: "Rédaction" },
@@ -221,6 +271,39 @@ function ArticlesList() {
         }
       />
 
+      <nav
+        aria-label="Filtrer par statut"
+        className="mb-3 flex flex-wrap items-center gap-2"
+      >
+        {[
+          ["", "Tous"],
+          ["draft", "Brouillons"],
+          ["scheduled", "Programmés"],
+          ["published", "En ligne"],
+        ].map(([value, label]) => (
+          <button
+            type="button"
+            key={value}
+            aria-pressed={status === value}
+            className="min-h-11 rounded-md border border-border bg-card px-3 type-small font-semibold hover:border-foreground/40 aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+            onClick={() => {
+              setSelected([]);
+              setStatus(value);
+            }}
+          >
+            {label}
+          </button>
+        ))}
+        {(activeFilters > 0 || term) && (
+          <button
+            className="ms-auto min-h-11 type-small text-muted-foreground underline underline-offset-2 hover:text-foreground"
+            type="button"
+            onClick={reset}
+          >
+            Effacer les filtres
+          </button>
+        )}
+      </nav>
       <section
         aria-label="Filtres"
         className="rounded-xl border border-border bg-card p-4"
@@ -230,7 +313,10 @@ function ArticlesList() {
           type="search"
           placeholder="Titre, chapô, corps…"
           value={term}
-          onChange={(event) => setTerm(event.target.value)}
+          onChange={(event) => {
+            setSelected([]);
+            setTerm(event.target.value);
+          }}
         />
         {/* Sur un téléphone, les quatre listes se replient derrière un
             bouton ; dès `md`, elles sont toujours visibles. */}
@@ -252,29 +338,37 @@ function ArticlesList() {
         <div className="mt-3 hidden md:block">{filters}</div>
       </section>
 
-      {selected.length > 0 && (
+      {canPublish && visible.length > 0 && (
         <div
           role="region"
           aria-label="Actions groupées"
           className="sticky top-2 z-10 mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-border bg-background p-3 shadow-floating lg:top-20"
         >
           <p className="type-small font-semibold">
-            {selected.length} sélectionné{selected.length > 1 ? "s" : ""}
+            {visible.length} sélectionné{visible.length > 1 ? "s" : ""}
           </p>
-          {canPublish && (
-            <ActionButton type="button" onClick={() => void bulk("published")}>
-              Publier
-            </ActionButton>
-          )}
+          <ActionButton
+            type="button"
+            disabled={
+              bulkBusy || !visible.some((row) => row.status !== "published")
+            }
+            onClick={() => void bulk("published")}
+          >
+            Publier
+          </ActionButton>
           <ActionButton
             type="button"
             variant="outline"
+            disabled={
+              bulkBusy || !visible.some((row) => row.status !== "draft")
+            }
             onClick={() => void bulk("draft")}
           >
             Repasser en brouillon
           </ActionButton>
           <button
             type="button"
+            disabled={bulkBusy}
             onClick={() => setSelected([])}
             className="type-small underline underline-offset-2"
           >
@@ -296,11 +390,15 @@ function ArticlesList() {
             caption="Articles filtrés, du plus récemment modifié au plus ancien"
             empty="Aucun article pour ces filtres."
             minWidth="52rem"
-            selection={{
-              selected,
-              onToggle: toggle,
-              label: (row) => `Sélectionner « ${row.title} »`,
-            }}
+            selection={
+              canPublish
+                ? {
+                    selected,
+                    onToggle: toggle,
+                    label: (row) => `Sélectionner « ${row.title} »`,
+                  }
+                : undefined
+            }
           />
         )}
       </div>

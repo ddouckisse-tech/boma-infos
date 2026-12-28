@@ -473,8 +473,8 @@ export default function AgentsPage() {
         </p>
       ) : board.pending.length === 0 ? (
         <p className="mt-3 rounded-md border border-border bg-card p-4 type-body text-muted-foreground">
-          Aucune piste en attente. La veille tourne chaque matin&nbsp;; vous
-          pouvez aussi la lancer sur un domaine.
+          Aucune piste en attente. Lancez une recherche quand vous le souhaitez.
+          Vous décidez des sujets à retenir et des articles à publier.
         </p>
       ) : (
         <div className="mt-3 grid gap-4 md:grid-cols-2">

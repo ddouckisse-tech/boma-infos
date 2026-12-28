@@ -19,7 +19,7 @@ import {
   type AgentOutcome,
 } from "./model/agentEngine";
 import { isoWeek } from "./model/text";
-import { findWatchDomain, WATCH_ALL, WATCH_TARGET_ID } from "./model/watch";
+import { findWatchDomain, WATCH_TARGET_ID } from "./model/watch";
 
 /**
  * Where the eight agents actually run — CDC §4.6.
@@ -432,16 +432,6 @@ export const watchNow = internalAction({
   },
 });
 
-/** The morning round-up, driven by the daily cron: every domain, one run. */
-export const watchDaily = internalAction({
-  args: {},
-  returns: v.null(),
-  handler: async (ctx) => {
-    await watch(ctx, WATCH_ALL, "Ordonnanceur — quotidien");
-    return null;
-  },
-});
-
 /* -------------------------------------------------------------------------
    Interactive agents — the editor
    ------------------------------------------------------------------------- */
@@ -564,36 +554,6 @@ export const moderateSubmission = internalAction({
         runId,
       });
     }
-    return null;
-  },
-});
-
-/** Agent 6, scheduled at publication. */
-export const composeSocial = internalAction({
-  args: { articleId: v.id("articles") },
-  returns: v.null(),
-  handler: async (ctx, { articleId }) => {
-    const context = await ctx.runQuery(internal.agents.articleContext, {
-      id: articleId,
-    });
-    if (!context) return null;
-
-    await execute(ctx, {
-      agent: "diffusion",
-      targetType: "article",
-      targetId: articleId,
-      targetLabel: context.title,
-      triggeredBy: "Workflow — publication",
-      context: {
-        title: context.title,
-        dek: context.dek,
-        bodyText: context.bodyText,
-        categoryName: context.categoryName,
-        tags: context.tags,
-        slug: context.slug,
-        url: `${process.env.SITE_URL ?? ""}/article/${context.slug}`,
-      },
-    });
     return null;
   },
 });

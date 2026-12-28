@@ -97,9 +97,8 @@ Ces contraintes **priment sur les préférences esthétiques** en cas de conflit
 
 - **Le mobile domine.** Conception *mobile first* stricte, pas « responsive après
   coup ».
-- **La data est chère et le réseau irrégulier.** D'où le budget de performance
-  du §5.4, les images en AVIF/WebP, et un **mode économie de données**
-  (images en basse définition, vidéos non préchargées) activable et mémorisé.
+- **Qualité des images.** Le navigateur choisit les variantes selon la taille
+  et la densité de l’écran. Les vidéos se chargent à la demande.
 - **WhatsApp est le canal de partage principal.** Le partage WhatsApp est
   un bouton de premier rang, pas une icône secondaire ; les aperçus Open Graph
   doivent être irréprochables (image 1200×630, titre, description).
@@ -264,7 +263,7 @@ toute personnalisation passe par composition dans `components/custom/`.
 **Interface** : `BrandWordmark` (logo) · `Header` (navigation des dix rubriques +
 recherche + bascule de thème) · `MegaMenu` (sous-rubriques) · `MobileNav`
 (tiroir) · `Footer` · `SearchDialog` (`Cmd+K`) · `Pagination` · `EmptyState` ·
-`Skeleton` · `DataSaverToggle`.
+`Skeleton`.
 
 **Applicatifs** : `Editor` (éditeur riche) · `MediaPicker` · `StatusPill`
 (workflow) · `SubmissionForm` · `ReviewPanel` · `AgentSuggestionCard`

@@ -4,28 +4,32 @@ import {
   articleImageSources,
   socialImageUrl,
 } from "../lib/content/article-images";
-import { registerMedia } from "../lib/media";
+import type { MediaAsset } from "../lib/media";
 
 test("le partage privilégie la couverture téléversée et garde l’image du corps en secours", () => {
   const bytes = 41000;
   const source = "https://storage.example.com/cover.webp";
-  registerMedia([
-    {
-      id: "couverture-test-partage",
-      alt: "La couverture téléversée",
-      caption: "",
-      credit: "",
-      license: "",
-      source: "",
-      color: "#161616",
-      width: 1280,
-      height: 800,
-      avif: [],
-      webp: [{ w: 1280, h: 800, bytes }],
-      urls: { "webp-1280": source },
-    },
+  const mediaAssets = new Map<string, MediaAsset>([
+    [
+      "couverture-test-partage",
+      {
+        id: "couverture-test-partage",
+        alt: "La couverture téléversée",
+        caption: "",
+        credit: "",
+        license: "",
+        source: "",
+        color: "#161616",
+        width: 1280,
+        height: 800,
+        avif: [],
+        webp: [{ w: 1280, h: 800, bytes }],
+        urls: { "webp-1280": source },
+      },
+    ],
   ]);
   const article = {
+    mediaAssets,
     heroMediaKey: "couverture-test-partage",
     body: [{ type: "image", mediaKey: "libreville-baie" }] as const,
     galleryMediaKeys: ["libreville-baie"],

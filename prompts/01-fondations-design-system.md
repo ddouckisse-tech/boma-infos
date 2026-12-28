@@ -119,8 +119,6 @@ Puis compose dans `components/custom/` :
   inscription newsletter (formulaire inerte à ce stade).
 - **`ThemeToggle`** — clair / sombre / système, choix mémorisé, sans
   clignotement au chargement.
-- **`DataSaverToggle`** — mode économie de données, mémorisé (il sera consommé
-  au lot 2 ; ici, il pose l'état et le contexte).
 - **`Container`**, **`Section`**, **`PageHeader`** — mise en page.
 
 Les 8 rubriques et leurs sous-rubriques sont dans le §4.1 du cahier des charges :

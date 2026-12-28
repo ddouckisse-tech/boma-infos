@@ -3,10 +3,9 @@
  *
  *   bun run scripts/check-budget.ts
  *
- * « Toute compilation qui dépasse un plafond **échoue**. » This script is the
- * enforcement: it runs as the second half of `bun run build`, and it exits
- * non-zero when a page is too heavy, asks for too many requests, or ships too
- * much JavaScript. It does not warn — a warning is a budget nobody keeps.
+ * Editorial photos are measured separately so an editor never needs to
+ * degrade a photograph to ship the application. Broken resources, excess
+ * JavaScript, and excess weight or requests for everything else still fail.
  *
  * ## What it measures, and why the numbers are real
  *
@@ -24,14 +23,9 @@
  *    declared without preloading, so only a page that sets text in it makes
  *    the browser fetch it. Such a page says so (`data-face="emphase"`, on
  *    the quotation card) and is charged for the file;
- *  - the pictures the browser will actually pick, resolved from each
- *    `srcset`/`sizes` pair for a 412 px viewport **at DPR 2** — the real
- *    Chrome Android parc of §5.5 — using the byte counts recorded by
- *    `scripts/fetch-media.ts`.
- *
- * The figures below are those of a reader who has *not* turned the data
- * saver on — the expensive case. With it on, `proxy.ts` rewrites every
- * picture to its 480 px rendition and the page is lighter still.
+ *  - editorial pictures selected for a 412 px viewport at DPR 2, using the
+ *    actual file sizes. Advertising and other artwork retain the largest
+ *    allowed rendition.
  *
  * It also refuses a page that contains a malformed internal link — a `href`
  * carrying a space or an escaped brace. Such a link is a silent 404 for the
@@ -48,7 +42,6 @@ import { spawn } from "node:child_process";
 import { createConnection, createServer } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 import path from "node:path";
-import { loadEnvConfig } from "@next/env";
 import { getAdSenseRuntimeConfig } from "../lib/ads/adsense-config";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
@@ -56,11 +49,11 @@ const NEXT_DIR = path.join(ROOT, ".next");
 const PUBLIC_DIR = path.join(ROOT, "public");
 
 /** Plafonds du §5.4. Ce sont des plafonds, pas des cibles. */
-const BUDGETS = {
-  /** Poids total, en kilo-octets. */
+export const BUDGETS = {
+  /** Poids hors photos éditoriales, en kilo-octets. */
   homeWeightKb: 600,
   articleWeightKb: 400,
-  /** Nombre de requêtes de la page d'accueil. */
+  /** Requêtes hors photos éditoriales. */
   homeRequests: 50,
   articleRequests: 50,
   /** JavaScript téléchargé, gzip, en kilo-octets. */
@@ -79,17 +72,14 @@ const BUDGETS = {
 const VIEWPORT_WIDTH = 412;
 const DEVICE_PIXEL_RATIO = 2;
 
-type Asset = { url: string; bytes: number; kind: string };
+export type Asset = { url: string; bytes: number; kind: string };
 
-type PageReport = {
+type PageReport = ReturnType<typeof summarizeAssets> & {
   route: string;
   file: string;
   assets: Asset[];
-  totalBytes: number;
-  javascriptBytes: number;
   /** `nomodule` polyfills: served, but not to any browser of §5.5. */
   legacyBytes: number;
-  requests: number;
   unresolved: string[];
 };
 
@@ -101,21 +91,26 @@ const gzipCache = new Map<string, number>();
 /** Transferred size of a file under `.next` or `public`. */
 async function transferBytes(url: string): Promise<number | null> {
   const clean = url.split(/[?#]/)[0];
-  const cached = gzipCache.get(clean);
+  const cached = gzipCache.get(url);
   if (cached !== undefined) return cached;
 
   if (/^https:\/\//.test(clean)) {
-    // Uploaded WordPress images must count toward the same transfer budget.
+    // Only the configured media store may be contacted during the build.
     const allowed = process.env.NEXT_PUBLIC_CONVEX_URL;
     if (!allowed || new URL(clean).origin !== new URL(allowed).origin)
       return null;
     try {
-      const response = await fetch(clean, {
+      const response = await fetch(url, {
         signal: AbortSignal.timeout(30_000),
       });
-      if (!response.ok) return null;
+      if (
+        !response.ok ||
+        !response.headers.get("content-type")?.startsWith("image/")
+      )
+        return null;
       const bytes = (await response.arrayBuffer()).byteLength;
-      gzipCache.set(clean, bytes);
+      if (!bytes) return null;
+      gzipCache.set(url, bytes);
       return bytes;
     } catch {
       return null;
@@ -123,7 +118,15 @@ async function transferBytes(url: string): Promise<number | null> {
   }
 
   const candidates = clean.startsWith("/_next/")
-    ? [path.join(NEXT_DIR, clean.replace("/_next/", ""))]
+    ? [
+        path.join(
+          NEXT_DIR,
+          clean
+            .replace("/_next/", "")
+            .replace(/%5B/gi, "[")
+            .replace(/%5D/gi, "]")
+        ),
+      ]
     : [path.join(PUBLIC_DIR, clean), path.join(NEXT_DIR, "static", clean)];
 
   for (const candidate of candidates) {
@@ -136,7 +139,8 @@ async function transferBytes(url: string): Promise<number | null> {
       const bytes = compressible
         ? gzipSync(await readFile(candidate)).byteLength
         : info.size;
-      gzipCache.set(clean, bytes);
+      if (!bytes) return null;
+      gzipCache.set(url, bytes);
       return bytes;
     } catch {
       // Candidat suivant.
@@ -145,55 +149,169 @@ async function transferBytes(url: string): Promise<number | null> {
   return null;
 }
 
-/**
- * Picks the rendition the page is charged for.
- *
- * Not "the one a browser would choose": measured in Chrome, a browser can
- * take a step above what `sizes × DPR` predicts, and a budget that a real
- * device blows is worthless. So the rule is the **worst case** — the largest
- * rendition the `<picture>` is allowed to ask for. Every `ResponsiveImage`
- * call site carries a `maxWidth` sized to its layout, so that worst case is
- * bounded by design, and a page that fits here fits on any device.
- *
- * `sizes` is still parsed: when the srcset offers renditions well above what
- * the slot can use, the resolved width is reported for the record.
- */
-function pickFromSrcSet(srcset: string, sizes: string): string | null {
+/** Resolve the journal's sizes presets on the reference Android viewport. */
+function displayWidth(sizes: string): number {
+  for (const clause of sizes.split(",").map((part) => part.trim())) {
+    const media = /^\((min|max)-width:\s*(\d+)px\)\s+(.+)$/i.exec(clause);
+    if (media && !matchesWidth(media[1], Number(media[2]))) continue;
+    const value = media ? media[3] : clause;
+    const width = /^([\d.]+)(vw|px|rem)$/.exec(value);
+    if (width) return pixels(Number(width[1]), width[2]);
+    const calc = /^calc\(([\d.]+)vw\s*-\s*([\d.]+)(px|rem)\)$/.exec(value);
+    if (calc)
+      return pixels(Number(calc[1]), "vw") - pixels(Number(calc[2]), calc[3]);
+  }
+  return VIEWPORT_WIDTH;
+}
+
+function pixels(value: number, unit: string) {
+  if (unit === "vw") return (value * VIEWPORT_WIDTH) / 100;
+  return unit === "rem" ? value * 16 : value;
+}
+
+function matchesWidth(kind: string, threshold: number) {
+  return kind === "min"
+    ? VIEWPORT_WIDTH >= threshold
+    : VIEWPORT_WIDTH <= threshold;
+}
+
+function activeSource(tag: string) {
+  const media = attr(tag, "media");
+  const width = media && /^\((min|max)-width:\s*(\d+)px\)$/i.exec(media);
+  return !width || matchesWidth(width[1], Number(width[2]));
+}
+
+/** Only editorial photos use the expected transfer. Ads keep their worst case. */
+function pickFromSrcSet(
+  srcset: string,
+  sizes: string,
+  editorial: boolean
+): string | null {
+  const target = displayWidth(sizes) * DEVICE_PIXEL_RATIO;
   const candidates = srcset
     .split(",")
-    .map((entry) => entry.trim())
-    .map((entry) => {
-      const [url, descriptor] = entry.split(/\s+/);
-      const width = Number((descriptor ?? "").replace("w", ""));
-      return { url, width: Number.isFinite(width) ? width : 0 };
+    .flatMap((entry) => {
+      const match = /^(\S+)\s+(\d+)w$/.exec(entry.trim());
+      return match && Number(match[2]) > 0
+        ? [{ url: match[1], width: Number(match[2]) }]
+        : [];
     })
-    .filter((candidate) => candidate.url && candidate.width > 0)
     .sort((a, b) => a.width - b.width);
+  if (editorial) {
+    const selected = candidates.find(({ width }) => width >= target);
+    if (selected) return selected.url;
+  }
+  return candidates.at(-1)?.url ?? null;
+}
 
-  if (candidates.length === 0) return null;
-
-  // `sizes` : première clause dont la requête média s'applique à 412 px.
-  let cssWidth = VIEWPORT_WIDTH;
-  for (const clause of sizes.split(",").map((part) => part.trim())) {
-    const media = /^\((min-width|max-width):\s*(\d+)px\)\s+(.+)$/.exec(clause);
-    const value = media ? media[3] : clause;
-    if (media) {
-      const threshold = Number(media[2]);
-      const applies =
-        media[1] === "min-width"
-          ? VIEWPORT_WIDTH >= threshold
-          : VIEWPORT_WIDTH <= threshold;
-      if (!applies) continue;
+/**
+ * Both checks count one request per chosen resource. A preload of the same
+ * photo is not a second transfer. An ad sharing its URL still counts toward
+ * the ordinary page ceiling.
+ */
+export function imageRequests(html: string, unresolved: string[]) {
+  const images = new Map<string, "photo" | "image">();
+  const photoSets = new Set<string>();
+  const add = (url: string | null, editorial = false, preload = false) => {
+    if (!url) {
+      unresolved.push("image sans URL ou srcset valide");
+      return;
     }
-    const vw = /^([\d.]+)vw$/.exec(value);
-    const px = /^([\d.]+)px$/.exec(value);
-    if (vw) cssWidth = (Number(vw[1]) / 100) * VIEWPORT_WIDTH;
-    else if (px) cssWidth = Number(px[1]);
-    break;
+    const key = url.replaceAll("&amp;", "&").split("#")[0];
+    if (!key) {
+      unresolved.push("image sans URL valide");
+      return;
+    }
+    if (key.startsWith("data:")) return;
+    if (!images.has(key) || (!editorial && !preload)) {
+      images.set(key, editorial ? "photo" : "image");
+    }
+  };
+
+  const pictures = /<picture\b[^>]*>[\s\S]*?<\/picture>/gi;
+  for (const picture of html.match(pictures) ?? []) {
+    const editorial =
+      attr(picture.slice(0, picture.indexOf(">")), "data-editorial") === "true";
+    const source =
+      (picture.match(/<source\b[^>]*>/gi) ?? []).find(
+        (tag) =>
+          activeSource(tag) &&
+          attr(tag, "srcset") &&
+          /^image\/(?:avif|webp|jpeg|png)$/i.test(
+            attr(tag, "type") ?? "image/webp"
+          )
+      ) ??
+      picture.match(/<img\b[^>]*>/i)?.[0] ??
+      "";
+    const srcset = attr(source, "srcset");
+    if (editorial && srcset) photoSets.add(srcset);
+    add(
+      srcset
+        ? pickFromSrcSet(srcset, attr(source, "sizes") ?? "100vw", editorial)
+        : attr(source, "src"),
+      editorial
+    );
   }
 
-  void (cssWidth * DEVICE_PIXEL_RATIO);
-  return candidates[candidates.length - 1].url;
+  for (const tag of html.replace(pictures, "").match(/<img\b[^>]*>/gi) ?? []) {
+    const srcset = attr(tag, "srcset");
+    add(
+      srcset
+        ? pickFromSrcSet(srcset, attr(tag, "sizes") ?? "100vw", false)
+        : attr(tag, "src")
+    );
+  }
+  for (const tag of html.match(/<use\b[^>]*>/gi) ?? []) {
+    const href = attr(tag, "href");
+    if (href && !href.startsWith("#")) add(href);
+  }
+  for (const tag of html.match(/<link\b[^>]*>/gi) ?? []) {
+    if (
+      attr(tag, "rel") !== "preload" ||
+      attr(tag, "as") !== "image" ||
+      !activeSource(tag)
+    )
+      continue;
+    const srcset = attr(tag, "imagesrcset");
+    const editorial = !!srcset && photoSets.has(srcset);
+    add(
+      srcset
+        ? pickFromSrcSet(srcset, attr(tag, "imagesizes") ?? "100vw", editorial)
+        : attr(tag, "href"),
+      editorial,
+      true
+    );
+  }
+  return images;
+}
+
+export function summarizeAssets(assets: Asset[]) {
+  let totalBytes = 0;
+  let javascriptBytes = 0;
+  let editorialBytes = 0;
+  let editorialRequests = 0;
+  for (const asset of assets) {
+    totalBytes += asset.bytes;
+    if (asset.kind === "js") javascriptBytes += asset.bytes;
+    if (asset.kind === "photo") {
+      editorialBytes += asset.bytes;
+      editorialRequests++;
+    }
+  }
+  return {
+    totalBytes,
+    requests: assets.length,
+    javascriptBytes,
+    editorialBytes,
+    editorialRequests,
+    budgetBytes: totalBytes - editorialBytes,
+    budgetRequests: assets.length - editorialRequests,
+  };
+}
+
+export function transferSummary(report: ReturnType<typeof summarizeAssets>) {
+  const count = (n: number) => `${n} requête${n > 1 ? "s" : ""}`;
+  return `Total de ${fmt(report.totalBytes)} en ${count(report.requests)}, dont ${fmt(report.editorialBytes)} en ${count(report.editorialRequests)} pour les photos éditoriales.`;
 }
 
 /** The text of a stylesheet of the build, or nothing if it is not on disk. */
@@ -202,7 +320,10 @@ async function readStylesheet(href: string): Promise<string> {
   if (!clean.startsWith("/_next/")) return "";
   try {
     return await readFile(
-      path.join(NEXT_DIR, clean.replace("/_next/", "")),
+      path.join(
+        NEXT_DIR,
+        clean.replace("/_next/", "").replace(/%5B/gi, "[").replace(/%5D/gi, "]")
+      ),
       "utf8"
     );
   } catch {
@@ -211,17 +332,15 @@ async function readStylesheet(href: string): Promise<string> {
 }
 
 function attr(tag: string, name: string): string | null {
-  const match = new RegExp(`${name}="([^"]*)"`).exec(tag);
-  return match ? match[1] : null;
+  return new RegExp(`\\s${name}="([^"]*)"`, "i").exec(tag)?.[1] ?? null;
 }
 
-async function analyse(
+export async function analyse(
   route: string,
   file: string,
   renderedHtml?: string
 ): Promise<PageReport> {
   const raw = renderedHtml ?? (await readFile(file, "utf8"));
-  const html = raw;
 
   const assets: Asset[] = [];
   const unresolved: string[] = [];
@@ -229,20 +348,23 @@ async function analyse(
   let legacyBytes = 0;
 
   const push = async (url: string, kind: string) => {
+    if (url.startsWith("data:")) return;
     if (
       (!url.startsWith("/") && !url.startsWith("https://")) ||
       url.startsWith("//")
-    )
-      return;
-    const clean = url.split(/[?#]/)[0];
-    if (seen.has(clean)) return;
-    seen.add(clean);
-    const bytes = await transferBytes(clean);
-    if (bytes === null) {
-      unresolved.push(clean);
+    ) {
+      unresolved.push(url);
       return;
     }
-    assets.push({ url: clean, bytes, kind });
+    const key = url.split("#")[0];
+    if (seen.has(key)) return;
+    seen.add(key);
+    const bytes = await transferBytes(key);
+    if (bytes === null) {
+      unresolved.push(key.split("?")[0]);
+      return;
+    }
+    assets.push({ url: key.split("?")[0], bytes, kind });
   };
 
   // Le document lui-même.
@@ -263,7 +385,6 @@ async function analyse(
     } else if (rel.includes("preload")) {
       const as = attr(tag, "as") ?? "";
       if (as === "font") await push(href, "font");
-      else if (as === "image") await push(href, "image");
       else if (as === "script") await push(href, "js");
       else if (as === "style") await push(href, "css");
     }
@@ -313,33 +434,8 @@ async function analyse(
     await push(src, "js");
   }
 
-  // Images : on prend la source AVIF quand elle existe (c'est ce que sert un
-  // navigateur moderne), sinon le <img> de repli.
-  for (const picture of html.match(/<picture[\s\S]*?<\/picture>/g) ?? []) {
-    const avif = /<source[^>]*type="image\/avif"[^>]*>/.exec(picture)?.[0];
-    const webp = /<source[^>]*type="image\/webp"[^>]*>/.exec(picture)?.[0];
-    const source = avif ?? webp ?? /<img[^>]*>/.exec(picture)?.[0];
-    if (!source) continue;
-    const srcset = attr(source, "srcset") ?? attr(source, "srcSet");
-    const sizes = attr(source, "sizes") ?? "100vw";
-    const url = srcset ? pickFromSrcSet(srcset, sizes) : attr(source, "src");
-    if (url) await push(url, "image");
-  }
-
-  // Images hors <picture>. Les <img> internes à un <picture> ne doivent pas
-  // être comptés : ils ne sont que le repli du navigateur, jamais téléchargés
-  // en plus de la source choisie.
-  const outsidePictures = html.replace(/<picture[\s\S]*?<\/picture>/g, "");
-  for (const tag of outsidePictures.match(/<img\b[^>]*>/g) ?? []) {
-    const src = attr(tag, "src");
-    if (src) await push(src, "image");
-  }
-
-  // Les fragments d'un même sprite SVG ne déclenchent qu'une seule requête.
-  for (const tag of html.match(/<use\b[^>]*>/g) ?? []) {
-    const href = attr(tag, "href");
-    if (href) await push(href, "image");
-  }
+  for (const [url, kind] of imageRequests(raw, unresolved))
+    await push(url, kind);
 
   // Garde-fou : un `href` malformé (espace, accolade échappée) produit un
   // lien mort que rien d'autre ne signale. Un tel lien a réellement été
@@ -353,19 +449,12 @@ async function analyse(
     }
   }
 
-  const totalBytes = assets.reduce((sum, asset) => sum + asset.bytes, 0);
-  const javascriptBytes = assets
-    .filter((asset) => asset.kind === "js")
-    .reduce((sum, asset) => sum + asset.bytes, 0);
-
   return {
     route,
     file,
     assets,
-    totalBytes,
-    javascriptBytes,
+    ...summarizeAssets(assets),
     legacyBytes,
-    requests: assets.length,
     unresolved,
   };
 }
@@ -588,13 +677,15 @@ function line(
 ): { ok: boolean; text: string } {
   const ok = value <= limit;
   const rendered = unit === "Ko" ? value.toFixed(1) : String(Math.round(value));
+  const suffix = unit ? ` ${unit}` : "";
   return {
     ok,
-    text: `${ok ? "✓" : "✗"} ${label.padEnd(34)} ${rendered.padStart(7)} ${unit}  (plafond ${limit} ${unit})`,
+    text: `${ok ? "✓" : "✗"} ${label.padEnd(34)} ${rendered.padStart(7)}${suffix}  (plafond ${limit}${suffix})`,
   };
 }
 
 async function main() {
+  const { loadEnvConfig } = await import("@next/env");
   loadEnvConfig(ROOT, false);
   const dynamicAdvertising = getAdSenseRuntimeConfig() !== null;
   let reports: PageReport[];
@@ -630,8 +721,8 @@ async function main() {
 
   const [home, article] = reports;
   const checks = [
-    line("Poids accueil", KB(home.totalBytes), BUDGETS.homeWeightKb, "Ko"),
-    line("Requêtes accueil", home.requests, BUDGETS.homeRequests, ""),
+    line("Poids accueil", KB(home.budgetBytes), BUDGETS.homeWeightKb, "Ko"),
+    line("Requêtes accueil", home.budgetRequests, BUDGETS.homeRequests, ""),
     line(
       "JavaScript accueil",
       KB(home.javascriptBytes),
@@ -640,11 +731,16 @@ async function main() {
     ),
     line(
       "Poids article",
-      KB(article.totalBytes),
+      KB(article.budgetBytes),
       BUDGETS.articleWeightKb,
       "Ko"
     ),
-    line("Requêtes article", article.requests, BUDGETS.articleRequests, ""),
+    line(
+      "Requêtes article",
+      article.budgetRequests,
+      BUDGETS.articleRequests,
+      ""
+    ),
     line(
       "JavaScript article",
       KB(article.javascriptBytes),
@@ -656,8 +752,9 @@ async function main() {
   console.log(
     `\nBudget de performance — CDC §5.4  (fenêtre ${VIEWPORT_WIDTH} px, DPR ${DEVICE_PIXEL_RATIO}, transfert compressé)\n`
   );
-  console.log(`  accueil : ${home.route}`);
-  console.log(`  article : ${article.route}\n`);
+  for (const report of reports)
+    console.log(`  ${report.route} — ${transferSummary(report)}`);
+  console.log("\n  Plafonds hors photos éditoriales, publicités incluses");
   for (const check of checks) console.log(`  ${check.text}`);
 
   const unresolved = reports.flatMap((report) =>
@@ -666,7 +763,7 @@ async function main() {
 
   if (unresolved.length > 0) {
     console.error(
-      `\n✗ ${unresolved.length} ressource(s) référencée(s) mais introuvable(s) sur le disque :`
+      `\n✗ ${unresolved.length} ressource(s) référencée(s) mais introuvable(s) ou invalide(s) :`
     );
     for (const item of unresolved.slice(0, 20)) console.error(`    ${item}`);
     console.error(
@@ -676,10 +773,11 @@ async function main() {
 
   const failed = checks.filter((check) => !check.ok);
   if (failed.length > 0 || unresolved.length > 0) {
-    // Détail des plus gros postes, pour savoir quoi couper.
+    // Détail des plus gros postes soumis aux plafonds.
     for (const report of reports) {
       console.error(`\n  Détail ${report.route} :`);
-      for (const asset of [...report.assets]
+      for (const asset of report.assets
+        .filter((asset) => asset.kind !== "photo")
         .sort((a, b) => b.bytes - a.bytes)
         .slice(0, 12)) {
         console.error(
@@ -704,11 +802,14 @@ async function main() {
   );
 }
 
-try {
-  await main();
-} catch (error) {
-  console.error(
-    `✗ ${error instanceof Error ? error.message : "Budget : mesure impossible."}`
-  );
-  process.exitCode = process.exitCode || 1;
+// The live checker imports the same measurement code without starting Next.
+if (path.resolve(process.argv[1] ?? "") === import.meta.filename) {
+  try {
+    await main();
+  } catch (error) {
+    console.error(
+      `✗ ${error instanceof Error ? error.message : "Budget : mesure impossible."}`
+    );
+    process.exitCode = process.exitCode || 1;
+  }
 }

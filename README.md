@@ -3,7 +3,7 @@
 Média gabonais d'information générale, en ligne : toute l'actualité du Gabon —
 politique, économie, société, tourisme, environnement, culture, sport.
 Adresse : `www.boma-infos.com`. Dépôt :
-[`okatech-org/boma-infos`](https://github.com/okatech-org/boma-infos).
+[`ddouckisse-tech/boma-infos`](https://github.com/ddouckisse-tech/boma-infos).
 
 Pile : Next.js 16 (App Router), React 19, Convex, Better Auth, Tailwind CSS 4,
 TypeScript strict. [bun](https://bun.sh) est le gestionnaire de paquets.
@@ -244,14 +244,14 @@ convex/
   newsletterDraft.ts           éditions hebdomadaires composées par l'agent 6
   stats.ts audit.ts            audience, journal d'audit (lecture seule)
   advertising.ts               campagnes d'encarts internes
-  crons.ts schedule.ts         ordonnanceur : newsletter, veille, publications datées
+  crons.ts schedule.ts         ordonnanceur : newsletter et publications datées
   seeding.ts seed/             le jeu de démonstration, en clair
   mediaManifest.ts             GÉNÉRÉ — dimensions et poids exacts des photos
   auth.ts http.ts              Better Auth : mots de passe, TOTP, débit
   wordpressImport.ts           socle d'origine, non utilisé
 lib/
   content/server.ts            accès Convex côté serveur (+ ISR)
-  media.ts                     srcset, sizes, variantes basse définition
+  media.ts                     srcset, sizes et variantes adaptées à l’écran
   navigation.ts                arbre éditorial (données) → classes d'accent
   legacy-redirects.ts          redirections 301 d'adresses conventionnelles
   site.ts                      identité du titre, coordonnées (`null` tant que
@@ -285,18 +285,24 @@ next.config.ts                 en-têtes, cache des médias, redirections 301
 
 ### Édition anglaise
 
-La tâche planifiée Convex `translate published articles` traite jusqu’à quatre
-articles publiés par minute, des plus récents aux plus anciens. Elle traduit
-aussi les archives déjà présentes. Indiquez `ARTICLE_TRANSLATION_API_KEY` dans
-l’environnement **Convex**, ou utilisez la clé `ANTHROPIC_API_KEY` déjà
-configurée. Le modèle par défaut est `claude-haiku-4-5`. La variable
-`ARTICLE_TRANSLATION_MODEL` permet de sélectionner un autre modèle Anthropic.
+Les traductions déjà validées restent accessibles. Quand l’édition anglaise
+manque, le lien ouvre l’original français. Une modification du texte invalide
+la traduction qui ne correspond plus à la source. Aucun traitement programmé
+ne commande de nouvelles traductions par API.
 
-Les traductions sont stockées avec l’article et indexées pour la recherche en
-anglais. Une modification éditoriale remet l’article en file. L’édition anglaise
-indique quand une traduction est en préparation et donne accès à l’original.
-Les archives et les nouvelles parutions se traitent sans appel au fournisseur
-durant la navigation.
+### Publication manuelle
+
+Dans `/redaction/articles`, créez un brouillon, puis choisissez une image de
+couverture ou une illustration. La galerie permet de choisir et d’ordonner
+les autres photos. Le brouillon s’enregistre automatiquement. Vérifiez le
+titre, le chapô, les photos et le texte dans l’aperçu avant de publier.
+Toute modification d’un article publié ou programmé requiert une validation.
+Les nouvelles versions enregistrent également la couverture et la galerie.
+Une ancienne version dépourvue de ces champs conserve les photos en place.
+
+La veille se lance à la demande. Aucune publication sociale ne se déclenche à
+la mise en ligne. L’ordonnanceur respecte les dates choisies par la rédaction
+et prépare un brouillon hebdomadaire de newsletter.
 
 ### Conventions
 
@@ -320,25 +326,14 @@ durant la navigation.
 ### Budget de performance — contraignant
 
 `bun run build` termine par `scripts/check-budget.ts`, qui lit le HTML
-prérendu de l'accueil et d'un article, additionne le transfert réel
-(document, CSS, JS et polices **gzippés**, images résolues depuis le
-`srcset` pour une fenêtre de 412 px) et **sort en erreur** au premier
-plafond dépassé :
+prérendu de l’accueil et d’un article. Les photos éditoriales sont mesurées
+à part pour une fenêtre de 412 px et une densité de 2. Le rapport donne aussi
+les poids et requêtes totaux. Un fichier inaccessible fait échouer le contrôle.
 
-| Indicateur         | Plafond §5.4 | Constaté le 03/10/2026 |
-| ------------------ | ------------ | ---------------------- |
-| Poids accueil      | 600 Ko       | 446,7 Ko               |
-| Poids article      | 400 Ko       | 376,2 Ko               |
-| Requêtes accueil   | 50           | 38                     |
-| Requêtes article   | 50           | 27                     |
-| JavaScript accueil | 180 Ko       | 163,8 Ko               |
-| JavaScript article | 180 Ko       | 167,3 Ko               |
-
-Ces valeurs sont celles de `bun run build` sur le jeu de démonstration. L'article
-mesuré, « Après le pétrole : enquête sur les trois piliers de la
-diversification », contient une citation avec emphase : sa fonte italique
-(21 Ko) est comptée. La marge de l'article est donc de 24 Ko : une photographie
-de plus dans un article long peut la consommer.
+| Page | Transfert hors photos éditoriales | Requêtes hors photos éditoriales | JavaScript compressé |
+| --- | --- | --- | --- |
+| Accueil | 600 Ko | 50 | 180 Ko |
+| Article | 400 Ko | 50 | 180 Ko |
 
 **Surveillance en production.** La compilation ne voit pas ce que l'ISR
 change ensuite. `scripts/check-live-budget.ts` mesure l'accueil et les trois
@@ -400,34 +395,17 @@ monde. L'image de une est en outre préchargée depuis le `<head>`
 décodage AVIF avant présentation, soit deux secondes de retard au rendu sur
 un processeur bridé.
 
-### Économie de données
-
-Le choix du lecteur vit dans `localStorage` **et** dans un cookie.
-`proxy.ts` lit le cookie et réécrit chaque requête d'image vers la variante
-480 px : les pages restent entièrement statiques, et l'image prioritaire est
-couverte elle aussi. Mesuré sur le socle d'origine, avec sa photographie de
-une : 18 713 octets sans le cookie, 11 317 avec.
-
-> Le socle d'origine avait d'abord rendu deux `<picture>` et en masquait un par
-> CSS. **Cela ne fonctionnait pas** : Chrome télécharge une image
-> `loading="lazy"` même dans un élément `display: none`, la page payait donc
-> les deux variantes. Constaté au relevé réseau, pas à la lecture du code.
-
-Les vidéos ne sont jamais préchargées ; en mode économie, leur vignette
-disparaît aussi au profit d'un bouton qui annonce le coût du téléchargement
-(`HeavyMedia`).
-
-Un cache HTTP `immutable` signifie qu'une photographie déjà téléchargée
-n'est pas re-téléchargée en plus petit quand on active le mode — ce qui est
-le bon comportement : une image en cache coûte zéro octet.
+Le navigateur choisit l’image selon sa taille d’affichage et la densité de
+l’écran. Les requêtes vers `/medias` servent directement le fichier demandé.
+Les vidéos affichent leur vignette et se chargent à la demande (`HeavyMedia`).
 
 ### Hors-ligne
 
 `public/sw.js`, écrit à la main (pas de Workbox) : réseau d'abord avec
 garde-temps de 3,5 s pour les documents, cache d'abord pour les ressources
 versionnées, quarante pages conservées, et `/hors-ligne` en dernier recours.
-Une bascule du mode économie purge le cache des photographies, sinon le
-service worker resservirait celles de l'ancien mode.
+À l’activation, le service worker supprime les anciennes versions de ses
+caches pour que les photos déjà consultées s’affichent à la bonne définition.
 
 > **Non vérifié en navigateur.** Sur le socle d'origine, l'environnement de
 > test refusait l'enregistrement des service workers — y compris pour un
@@ -593,15 +571,13 @@ n'envoyer rien.
 ### Médiathèque — envoi d'images
 
 Les images s'ajoutent depuis l'écran (`/redaction/medias`, `convex/library.ts`),
-sans script à lancer. Chaque photo est décodée et encodée en **WebP à 240,
-320, 640, 960 et 1280 px** (sans dépasser sa largeur d'origine) par le
-navigateur lui-même — aucun traitement serveur — puis chaque taille est envoyée
-au stockage de fichiers Convex. La largeur de 240 px sert les vignettes de
-liste (96 px sur un téléphone) ; pour les images stockées sans elle,
-`bun run scripts/media-thumbnails.ts` la rajoute, de façon idempotente
-(`--simulation` pour compter d'abord, `--prod` pour la production). Le texte
-alternatif reste **obligatoire avant de placer l'image** dans un article : le
-champ est requis à l'écran, et le validateur Convex ne l'accepte pas vide.
+ou dans l’éditeur. Le navigateur décode chaque photo une seule fois.
+Il prépare une version aux dimensions natives et des versions d’affichage de
+240, 320, 640, 960, 1 280 et 1 920 pixels de large dans la limite de la
+source. L’encodage retire les métadonnées EXIF. La version native d’un PNG
+reste sans perte. Pour les photos, le navigateur privilégie WebP haute qualité
+avec repli JPEG ou PNG. La médiathèque conserve le format réellement envoyé.
+Le texte alternatif est requis lors du placement dans un article.
 
 **Aucun écran ne charge toute la photothèque.** La règle vient d'une panne
 « Too many reads » constatée sur le socle d'origine le 19/09/2026, avec les
@@ -638,9 +614,9 @@ source nommée.
 | 3   | SEO                   | à la demande                                              | slug dérivé du titre, métadonnées à la main            |
 | 4   | Média                 | depuis la médiathèque                                     | le texte alternatif reste obligatoire, saisi à la main |
 | 5   | Modération des dépôts | à la soumission (ordonnanceur)                            | la revue se fait sans fiche                            |
-| 6   | Diffusion             | à la publication, et chaque jeudi pour la newsletter      | rédaction à la main                                    |
+| 6   | Diffusion             | chaque jeudi pour le brouillon de newsletter      | rédaction à la main                                    |
 | 7   | Transcription         | à la demande (différé)                                    | transcription à la main                                |
-| 8   | Veille de l'actualité | chaque matin (tour d'horizon) et à la demande par domaine | la veille se fait à la main                            |
+| 8   | Veille de l'actualité | sur demande de la rédaction | la veille se fait à la main                            |
 
 **Un agent propose, un humain dispose.** Aucune fonction n'écrit un champ d'elle-même :
 `agents:decide` est le seul chemin d'une proposition vers le contenu, et il exige
@@ -714,16 +690,12 @@ maintenant », rubrique suggérée, sources.
 - **Un brouillon, jamais un article.** Retenir une piste ouvre un brouillon qui
   commence par la note de veille et ses sources ; rien n'est publié ni rédigé à
   la place du journaliste. Le tableau des pistes est dans `/redaction/agents`,
-  où la veille se lance aussi à la demande, par domaine.
+  où la veille se lance à la demande, par domaine.
 - **Sans clé d'API, aucune piste inventée.** Aucune recherche n'est lancée.
   L'agent signale les rubriques sans parution depuis plus de sept jours et donne
   les recherches à lancer à la main.
-- **Planification.** `convex/crons.ts` la lance chaque jour à 05:30 UTC (06:30 à
-  Libreville), pour un tour d'horizon des sept domaines. Coût : les jetons du
-  modèle plus 10 $ les mille recherches, imputés au même plafond mensuel (25 $
-  par défaut) que les autres agents. L'interrupteur de l'agent, dans les
-  réglages, coupe aussi la tâche planifiée : l'exécution est alors journalisée
-  comme bloquée.
+- **Déclenchement manuel.** La veille est disponible sur demande dans la
+  rédaction, sous le plafond mensuel commun aux agents.
 
 > **Limite.** La branche « API réelle » de la veille est écrite et typée. La
 > logique qui l'entoure — consigne, lecture de la réponse, vérification des
@@ -905,12 +877,8 @@ téléchargements Google et CMP, y compris le script CMP chargé avant le
 choix du lecteur ; leur poids doit être mesuré séparément avec la
 configuration réelle.
 
-Les en-têtes de cache restent : un an d'`immutable` sur `/medias`,
-`/icons` et les fichiers versionnés (une image déjà téléchargée n'est plus
-redemandée ; l'audit du site de l'autre titre relevait l'absence totale de
-`Cache-Control` sur ses images), `Vary: Cookie` sur `/medias` puisque
-`proxy.ts` y sert une variante selon le mode économie, et `must-revalidate`
-sur `/sw.js`.
+Les ressources de `/medias`, `/icons` et les fichiers versionnés sont mis en
+cache un an avec `immutable`. Le navigateur revalide `/sw.js` à chaque mise à jour.
 
 S'y ajoutent, côté application :
 
@@ -938,63 +906,22 @@ dépendances en intégration continue, et le retrait du jeu de démonstration.
 
 ## Déploiement
 
-|                | Développement           | Production                                                       |
-| -------------- | ----------------------- | ---------------------------------------------------------------- |
-| Site           | `http://localhost:3040` | `https://boma-infos.vercel.app`                                  |
-| Hébergement    | poste local             | Vercel, projet `boma-infos`, équipe `okatechs-projects-f0102678` |
-| Backend Convex | `mild-lynx-189`         | `cheery-dachshund-789`                                           |
+La production de [BOMA Infos](https://www.boma-infos.com) suit la branche
+`main` de `ddouckisse-tech/boma-infos` via le projet Vercel
+`ddouckisse-9830/boma-infos`. Vérifier le rattachement du domaine avant
+toute publication. Les anciens projets de démonstration et la configuration
+locale de développement ne sont pas des cibles de production.
 
-Les deux déploiements Convex appartiennent au projet `boma-info` de l'équipe
-`okatech`. La production sert le commit `1932abc` depuis le 03/10/2026, avec
-le jeu de démonstration. Elle ne contient **aucun compte** tant que le premier
-n'a pas été créé (commande plus bas).
-
-Le déploiement se fait à la main, en ligne de commande : le projet Vercel
-n'est pas relié au dépôt Git, un `git push` ne déploie rien.
-
-Variables posées :
-
-- sur Vercel, en production : `NEXT_PUBLIC_CONVEX_URL` et
-  `NEXT_PUBLIC_CONVEX_SITE_URL`, les deux adresses du déploiement Convex de
-  production. `NEXT_PUBLIC_SITE_URL` n'est pas posée : `lib/site.ts` prend
-  l'adresse de production du projet Vercel ;
-- sur le déploiement Convex de production :
-  `SITE_URL=https://boma-infos.vercel.app` et `BETTER_AUTH_SECRET`, généré.
-
-**Redéployer après un commit sur `main`.** Convex d'abord : les fonctions
-doivent exister avant le site qui les appelle.
-
-```bash
-# 1. Backend : pousse le schéma et les fonctions sur la production du projet.
-bunx convex deploy -y
-
-# 2. Site : un instantané propre du commit, jamais le dossier de travail,
-#    qui contient des fichiers locaux que Vercel téléverserait.
-mkdir /tmp/boma-infos-deploiement
-git archive HEAD | tar -x -C /tmp/boma-infos-deploiement
-cd /tmp/boma-infos-deploiement
-vercel link --yes --project boma-infos --scope okatechs-projects-f0102678
-vercel deploy --prod --yes --scope okatechs-projects-f0102678
-
-# 3. Contrôle du site réellement servi.
-bun run scripts/check-live-budget.ts https://boma-infos.vercel.app
-```
-
-**Viser la production avec la CLI Convex.** Préfixer la commande de
-`CONVEX_DEPLOYMENT=prod:cheery-dachshund-789`. Par exemple, pour créer le
-premier compte de production :
-
-```bash
-CONVEX_DEPLOYMENT=prod:cheery-dachshund-789 bun run compte -- \
-  --email=vous@bomainfos.com --nom="Prénom NOM" --motdepasse=123456A \
-  --role=administrateur
-```
-
-**Déployer sur `www.boma-infos.com`.** Identifier le projet qui sert déjà le
-domaine avant de déployer. Le projet historique `boma-infos.vercel.app` et
-son backend sont documentés ci-dessus. La valeur `SITE_URL` du backend Convex
-qui sert le site public doit correspondre à `https://www.boma-infos.com`
-pour les origines autorisées par Better Auth.
+1. Intégrer le correctif à la dernière version de `main`, puis exécuter
+   `bun install --frozen-lockfile`, `bun run typecheck`, `bun run lint`
+   et `bun test --timeout 60000`.
+2. Envoyer le commit validé sur `main`. Suivre le déploiement Convex et la
+   compilation du site dans Vercel. Les clés de déploiement restent chez
+   l’hébergeur. Vérifier que `NEXT_PUBLIC_CONVEX_URL` et
+   `NEXT_PUBLIC_CONVEX_SITE_URL` ciblent bien le même backend et que
+   `SITE_URL` côté Convex correspond à `https://www.boma-infos.com`.
+3. Confirmer le commit et les photos réellement servis sur le domaine public
+   puis exécuter `bun run scripts/check-live-budget.ts https://www.boma-infos.com`.
 
 ---
 

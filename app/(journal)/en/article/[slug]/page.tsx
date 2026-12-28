@@ -5,7 +5,7 @@ import {
 
 import { getRecentSlugs } from "@/lib/content/server";
 
-export const revalidate = 300;
+export const revalidate = 60;
 
 // Prerender the recent English edition. Older stories are cached on demand.
 export async function generateStaticParams() {

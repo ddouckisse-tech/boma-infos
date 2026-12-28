@@ -144,8 +144,8 @@ export const AGENTS: Record<AgentKey, AgentDescriptor> = {
     key: "diffusion",
     number: 6,
     name: "Diffusion",
-    what: "Déclinaisons LinkedIn, WhatsApp et Facebook d'un article publié, et composition de la newsletter hebdomadaire.",
-    trigger: "À la publication, et chaque semaine pour la newsletter",
+    what: "Préparation de la newsletter hebdomadaire à relire et valider par la rédaction.",
+    trigger: "Chaque semaine pour le brouillon de newsletter",
     fallback:
       "Les publications sociales et la newsletter se rédigent à la main comme aujourd'hui.",
     deferred: true,
@@ -165,7 +165,7 @@ export const AGENTS: Record<AgentKey, AgentDescriptor> = {
     number: 8,
     name: "Veille de l'actualité",
     what: "Recherche sur le web l'actualité du Gabon — politique, économie, société, tourisme, environnement, culture, sport — et propose des pistes de sujets, chacune avec ses sources. Une source que la recherche n'a pas réellement rapportée est écartée.",
-    trigger: "Chaque matin (tour d'horizon), et à la demande par domaine",
+    trigger: "Sur demande de la rédaction",
     fallback:
       "La veille se fait à la main : la rédaction consulte ses sources habituelles et crée ses sujets depuis « Nouveau contenu ».",
     deferred: true,

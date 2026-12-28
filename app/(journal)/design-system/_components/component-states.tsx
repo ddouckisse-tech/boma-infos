@@ -69,7 +69,6 @@ import {
 } from "@/components/ui/tooltip";
 import { ActionButton } from "@/components/custom/action-button";
 import { CloseButton } from "@/components/custom/close-button";
-import { DataSaverToggle } from "@/components/custom/data-saver-toggle";
 import { ThemeToggle } from "@/components/custom/theme-toggle";
 
 /** Labelled cell: one component in one state. */
@@ -302,8 +301,7 @@ export function ComponentStates() {
               Agent Diffusion (activé au lot 3)
             </label>
           </StateCell>
-          <StateCell label="Préférences du lecteur">
-            <DataSaverToggle />
+          <StateCell label="Thème du lecteur">
             <ThemeToggle />
           </StateCell>
         </StateGrid>

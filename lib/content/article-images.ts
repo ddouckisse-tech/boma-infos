@@ -1,8 +1,13 @@
 import type { Block } from "@/convex/model/content";
-import { fallbackVariant, getMediaAsset, variantUrl } from "@/lib/media";
+import {
+  fallbackVariant,
+  getMediaAsset,
+  variantUrl,
+  type IllustratedArticle,
+} from "@/lib/media";
 import { absoluteUrl } from "@/lib/site";
 
-type ArticleImages = {
+type ArticleImages = IllustratedArticle & {
   heroMediaKey?: string;
   body: readonly Block[];
   galleryMediaKeys: readonly string[];
@@ -17,9 +22,10 @@ export function articleImageSources(article: ArticleImages) {
   article.galleryMediaKeys.forEach((key) => keys.add(key));
 
   return [...keys].flatMap((key) => {
-    const media = getMediaAsset(key);
+    const media = getMediaAsset(key, article);
     if (!media || media.webp.length === 0) return [];
     const variant = fallbackVariant(media, 1280);
+    if (!variant) return [];
     const source = variantUrl(media, variant.w, "webp");
     return [{ media, source, variant }];
   });

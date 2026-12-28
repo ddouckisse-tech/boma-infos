@@ -4,7 +4,6 @@ import { createContext, useContext, useSyncExternalStore } from "react";
 import {
   getServerSnapshot,
   getSnapshot,
-  setDataSaver,
   setLocale,
   setTheme,
   subscribe,
@@ -13,14 +12,13 @@ import {
 
 type PreferencesValue = PreferencesSnapshot & {
   setTheme: typeof setTheme;
-  setDataSaver: typeof setDataSaver;
   setLocale: typeof setLocale;
 };
 
 const PreferencesContext = createContext<PreferencesValue | null>(null);
 
 /**
- * Exposes the two reader preferences (theme, data saver) to the tree.
+ * Exposes the two reader preferences (theme, language) to the tree.
  * State lives in `lib/preferences-store.ts`; this provider only publishes it.
  */
 export function PreferencesProvider({
@@ -35,9 +33,7 @@ export function PreferencesProvider({
   );
 
   return (
-    <PreferencesContext.Provider
-      value={{ ...snapshot, setTheme, setDataSaver, setLocale }}
-    >
+    <PreferencesContext.Provider value={{ ...snapshot, setTheme, setLocale }}>
       {children}
     </PreferencesContext.Provider>
   );

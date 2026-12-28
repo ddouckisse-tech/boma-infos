@@ -10,6 +10,7 @@ import { TextField } from "@/components/custom/form-field";
 import { usePreferences } from "@/components/providers/preferences-provider";
 import { authClient } from "@/lib/auth-client";
 import { localize } from "@/lib/i18n";
+import { attemptSignIn, signInErrors, type SignInError } from "@/lib/sign-in";
 
 /**
  * Sign-in form — CDC §4.3, §5.3.
@@ -19,11 +20,8 @@ import { localize } from "@/lib/i18n";
  * behaviour: the error sentence, the timing and the two-factor handoff
  * cannot drift between the two entry points.
  *
- * One error sentence, always the same: "identifiants incorrects". Whether
- * the address is unknown or the password is wrong, the form says exactly the
- * same thing. The legacy site published its `admin` account through
- * `/wp-json/wp/v2/users`; this form is not going to hand back what that fix
- * removed.
+ * The form never distinguishes an unknown address from a wrong password.
+ * Network failures and rate limits have separate recovery instructions.
  *
  * When the account carries a second factor, Better Auth does **not** open a
  * session here: it hands back a challenge and the browser goes to
@@ -41,52 +39,39 @@ export function SignInForm({
 }) {
   const router = useRouter();
   const { locale } = usePreferences();
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
+  const [error, setError] = useState<SignInError | null>(null);
   const [pending, setPending] = useState(false);
 
-  const submit = async (event: React.FormEvent) => {
+  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (pending) return;
+    // Autofill can update the input values without dispatching a change event.
+    const fields = new FormData(event.currentTarget);
+    const email = String(fields.get("email") ?? "").trim();
+    const password = String(fields.get("password") ?? "");
     setPending(true);
-    setError("");
-    try {
-      const result = await authClient.signIn.email({
-        email: email.trim(),
-        password,
-      });
-      if (result.error) {
-        // Message indifférencié, quel que soit le code renvoyé.
-        setError(
-          localize(locale, {
-            fr: "Identifiants incorrects.",
-            en: "Incorrect sign-in details.",
-          })
-        );
-        setPending(false);
-        return;
-      }
-      const data = result.data as { twoFactorRedirect?: boolean } | null;
-      if (data?.twoFactorRedirect) {
-        router.push("/connexion/verification");
-        return;
-      }
-      router.push(variant === "admin" ? "/redaction" : "/compte");
-      router.refresh();
-    } catch {
-      setError(
-        localize(locale, {
-          fr: "Identifiants incorrects.",
-          en: "Incorrect sign-in details.",
-        })
-      );
+    setError(null);
+    const result = await attemptSignIn(
+      () => authClient.signIn.email({ email, password }),
+      { step: "password", admin: variant === "admin" }
+    );
+    if ("error" in result) {
+      setError(result.error);
       setPending(false);
+      return;
     }
+    router.push(result.destination);
+    if (!result.destination.startsWith("/connexion")) router.refresh();
   };
 
   return (
-    <form onSubmit={submit} className="grid gap-5">
-      <FormError>{error}</FormError>
+    <form
+      method="post"
+      onSubmit={submit}
+      className="grid gap-5"
+      aria-busy={pending}
+    >
+      <FormError>{error && localize(locale, signInErrors[error])}</FormError>
 
       <TextField
         label={localize(locale, {
@@ -98,8 +83,7 @@ export function SignInForm({
         inputMode="email"
         autoComplete="username"
         required
-        value={email}
-        onChange={(event) => setEmail(event.target.value)}
+        readOnly={pending}
       />
 
       <TextField
@@ -108,8 +92,7 @@ export function SignInForm({
         name="password"
         autoComplete="current-password"
         required
-        value={password}
-        onChange={(event) => setPassword(event.target.value)}
+        readOnly={pending}
       />
 
       <ActionButton type="submit" disabled={pending} className="w-full">

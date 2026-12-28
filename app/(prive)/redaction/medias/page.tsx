@@ -25,7 +25,7 @@ import { ActionButton } from "@/components/custom/action-button";
 import { AgentSuggestionCard } from "@/components/custom/agent-suggestion-card";
 import { TextField } from "@/components/custom/form-field";
 import { MediaUploader } from "@/components/custom/media-uploader";
-import { thumbOf } from "@/components/custom/media-picker";
+import { MediaThumbnail } from "@/components/custom/media-picker";
 import { OfficeHeader, OfficeSection } from "@/components/custom/office-header";
 import { formatCapped, humanError } from "@/lib/private";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
@@ -136,7 +136,7 @@ function MediaLibrary() {
     setAlt(item.alt);
     setCaption(item.caption);
     setCredit(item.credit);
-    // Sous `xl`, le panneau d'édition est sous la grille : on y descend.
+    // On a phone the editor sits just above the grid, beside it on desktop.
     requestAnimationFrame(() => {
       document
         .getElementById("edition")
@@ -144,11 +144,15 @@ function MediaLibrary() {
     });
   };
 
-  const handleUploaded = (id: Id<"media">) => {
+  const handleUploaded = (
+    id: Id<"media">,
+    _key: string,
+    photoCredit: string
+  ) => {
     setSelectedId(id);
     setAlt("");
     setCaption("");
-    setCredit("");
+    setCredit(photoCredit);
     // La nouvelle image arrive en tête de « Toutes », sans recherche.
     setFilter("tous");
     setTerm("");
@@ -220,19 +224,26 @@ function MediaLibrary() {
       />
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_24rem] xl:items-start">
-        <div className="grid min-w-0 gap-6">
+        <div className="contents xl:grid xl:min-w-0 xl:gap-6">
           <OfficeSection
             id="ajouter"
+            className="min-w-0 scroll-mt-24"
             icon={ImagePlus}
             title="Ajouter des images"
-            description="Depuis votre téléphone ou votre ordinateur. Chaque image est redimensionnée et allégée avant l'envoi."
+            description="Les vignettes sont créées séparément de la photo en pleine résolution."
           >
             <MediaUploader onUploaded={handleUploaded} autoOpen={wantsUpload} />
           </OfficeSection>
 
-          <section aria-labelledby="bibliotheque">
+          <section
+            aria-labelledby="bibliotheque"
+            className="order-last min-w-0 xl:order-none"
+          >
             <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-              <h2 id="bibliotheque" className="font-display type-h2">
+              <h2
+                id="bibliotheque"
+                className="scroll-mt-24 font-display type-h2"
+              >
                 Bibliothèque
                 {!loading && (
                   <span className="ms-2 type-small font-normal text-muted-foreground">
@@ -328,17 +339,8 @@ function MediaLibrary() {
                             : "border-border hover:border-foreground/40"
                         )}
                       >
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={thumbOf(item)}
-                          alt=""
-                          width={320}
-                          height={180}
-                          loading="lazy"
-                          className="aspect-video w-full object-cover"
-                          style={{ backgroundColor: item.color }}
-                        />
-                        <span className="grid gap-1 p-2.5">
+                        <MediaThumbnail item={item} />
+                        <span className="grid w-full min-w-0 gap-1 p-2.5">
                           <span className="truncate type-small font-medium">
                             {noAlt ? (
                               <span className="inline-flex items-center gap-1 text-warning-token">
@@ -346,7 +348,7 @@ function MediaLibrary() {
                                   aria-hidden="true"
                                   className="size-3.5"
                                 />
-                                Texte alternatif manquant
+                                Sans description
                               </span>
                             ) : (
                               item.alt
@@ -395,9 +397,15 @@ function MediaLibrary() {
           </section>
         </div>
 
-        <div className="grid min-w-0 gap-6 xl:sticky xl:top-24">
+        <div
+          className={cn(
+            "min-w-0 gap-6 xl:sticky xl:top-24 xl:grid",
+            selectedId ? "grid" : "hidden"
+          )}
+        >
           <OfficeSection
             id="edition"
+            className="scroll-mt-24"
             icon={Pencil}
             title={selected ? "Modifier l'image" : "Édition"}
             description={
@@ -408,15 +416,14 @@ function MediaLibrary() {
           >
             {selected && (
               <div className="grid gap-4">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={thumbOf(selected)}
-                  alt={selected.alt}
-                  width={320}
-                  height={180}
-                  className="w-full rounded-md border border-border object-cover"
-                  style={{ backgroundColor: selected.color }}
+                <MediaThumbnail
+                  item={selected}
+                  preview
+                  className="rounded-md border border-border"
                 />
+                <p className="type-small text-muted-foreground">
+                  {selected.width} × {selected.height} px
+                </p>
                 <p className="font-mono type-small break-all text-muted-foreground">
                   {selected.key}
                 </p>
@@ -455,6 +462,12 @@ function MediaLibrary() {
                     <Sparkles aria-hidden="true" className="size-4" />
                     Proposer un texte
                   </ActionButton>
+                  <a
+                    href="#bibliotheque"
+                    className="inline-flex items-center type-small font-semibold text-accent underline underline-offset-4 touch-target xl:hidden"
+                  >
+                    Retour aux photos
+                  </a>
                 </div>
                 {selected.uploadedAt !== undefined && (
                   <div className="border-t border-border pt-4">

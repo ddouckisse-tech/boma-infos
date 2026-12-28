@@ -315,7 +315,7 @@ test("every new placement has explicit format and device validation", () => {
   }
 });
 
-test("original demo posters exist at every declared size, with data-saver support and real budgets", async () => {
+test("original demo posters exist at every declared size and respect real budgets", async () => {
   assert.equal(DEMO_ADS.length, 5);
   assert.equal(DEMO_POSTERS.length, 10);
   assert.equal(new Set(DEMO_POSTERS.map((ad) => ad.slug)).size, 10);

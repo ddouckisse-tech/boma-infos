@@ -1,8 +1,6 @@
 import {
-  DATA_SAVER_STORAGE_KEY,
   LOCALE_STORAGE_KEY,
   THEME_STORAGE_KEY,
-  dataSaverCookie,
   isThemeChoice,
   isLocaleChoice,
   localeCookie,
@@ -25,7 +23,6 @@ import {
 export type PreferencesSnapshot = {
   theme: ThemeChoice;
   resolvedTheme: ResolvedTheme;
-  dataSaver: boolean;
   locale: LocaleChoice;
   /** False until the DOM has been read — i.e. during SSR and hydration. */
   ready: boolean;
@@ -34,7 +31,6 @@ export type PreferencesSnapshot = {
 const SERVER_SNAPSHOT: PreferencesSnapshot = {
   theme: "system",
   resolvedTheme: "light",
-  dataSaver: false,
   locale: "fr",
   ready: false,
 };
@@ -67,7 +63,6 @@ const readDom = (): PreferencesSnapshot => {
   return {
     theme: isThemeChoice(stored) ? stored : "system",
     resolvedTheme: root.classList.contains("dark") ? "dark" : "light",
-    dataSaver: root.dataset.dataSaver === "on",
     locale: isLocaleChoice(root.dataset.locale) ? root.dataset.locale : "fr",
     ready: true,
   };
@@ -110,23 +105,6 @@ export const setTheme = (choice: ThemeChoice) => {
   const resolvedTheme = applyTheme(choice);
   snapshot = { ...snapshot, theme: choice, resolvedTheme, ready: true };
   persist(THEME_STORAGE_KEY, choice);
-  emit();
-};
-
-export const setDataSaver = (enabled: boolean) => {
-  document.documentElement.dataset.dataSaver = enabled ? "on" : "off";
-  snapshot = { ...snapshot, dataSaver: enabled, ready: true };
-  persist(DATA_SAVER_STORAGE_KEY, enabled ? "1" : "0");
-  // Le cookie est ce que lit `proxy.ts` pour réécrire les images : sans lui
-  // la bascule n'aurait aucun effet sur les octets réellement téléchargés.
-  document.cookie = dataSaverCookie(enabled);
-  // Et le service worker garde en cache les photographies de l'ancien mode :
-  // on lui demande de les oublier, sinon la bascule reste sans effet visible.
-  try {
-    navigator.serviceWorker?.controller?.postMessage({ type: "purge-medias" });
-  } catch {
-    // Pas de service worker (développement, navigation privée) : rien à faire.
-  }
   emit();
 };
 

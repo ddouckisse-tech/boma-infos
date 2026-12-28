@@ -111,8 +111,8 @@ export default function PrivacyPage() {
           </h2>
           <p>
             <LocalizedText
-              fr="Le navigateur mémorise votre langue, votre thème et vos choix de lecture. Un cookie permet au site de servir des images plus légères lorsque l’économie de données est activée. Des pages consultées peuvent être gardées sur l’appareil pour la lecture hors connexion. Le navigateur permet d’effacer ces données."
-              en="Your browser remembers your language, theme and reading preferences. A cookie lets the site serve smaller images when data saver is active. Pages you open may be cached on your device for offline reading. You can clear this data in your browser."
+              fr="Votre navigateur mémorise votre thème et votre langue. Un cookie permet d’ouvrir les articles dans la langue choisie. Les pages consultées peuvent rester sur votre appareil pour la lecture hors connexion. Vous pouvez effacer ces données dans votre navigateur."
+              en="Your browser remembers your theme and language. A cookie opens articles in your chosen language. Pages you visit may be stored on your device for offline reading. You can clear this data in your browser."
             />
           </p>
           <p>

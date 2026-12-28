@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ShieldCheck } from "lucide-react";
 import { ActionButton } from "@/components/custom/action-button";
@@ -9,6 +10,7 @@ import { TextField } from "@/components/custom/form-field";
 import { usePreferences } from "@/components/providers/preferences-provider";
 import { authClient } from "@/lib/auth-client";
 import { localize } from "@/lib/i18n";
+import { attemptSignIn, signInErrors, type SignInError } from "@/lib/sign-in";
 
 /**
  * Second factor — CDC §4.3.
@@ -22,48 +24,64 @@ import { localize } from "@/lib/i18n";
 export default function TwoFactorPage() {
   const router = useRouter();
   const { locale } = usePreferences();
-  const [code, setCode] = useState("");
   const [backup, setBackup] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<SignInError | null>(null);
   const [pending, setPending] = useState(false);
 
-  const submit = async (event: React.FormEvent) => {
+  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (pending) return;
+    const fields = new FormData(event.currentTarget);
+    const code = String(fields.get("code") ?? "").trim();
     setPending(true);
-    setError("");
-    try {
-      const result = backup
-        ? await authClient.twoFactor.verifyBackupCode({ code: code.trim() })
-        : await authClient.twoFactor.verifyTotp({ code: code.trim() });
-      if (result.error) {
-        setError(
-          localize(locale, {
-            fr: "Code incorrect ou expiré.",
-            en: "Incorrect or expired code.",
-          })
-        );
-        setPending(false);
-        return;
+    setError(null);
+    const result = await attemptSignIn(
+      () =>
+        backup
+          ? authClient.twoFactor.verifyBackupCode({ code })
+          : authClient.twoFactor.verifyTotp({ code }),
+      {
+        step: "verification",
+        admin:
+          new URLSearchParams(window.location.search).get("espace") ===
+          "redaction",
       }
-      router.push("/compte");
-      router.refresh();
-    } catch {
-      setError(
-        localize(locale, {
-          fr: "Code incorrect ou expiré.",
-          en: "Incorrect or expired code.",
-        })
-      );
+    );
+    if ("error" in result) {
+      setError(result.error);
       setPending(false);
+      return;
     }
+    router.replace(result.destination);
+    router.refresh();
   };
+
+  const title = localize(locale, {
+    fr: "Vérification en deux étapes",
+    en: "Two-step verification",
+  });
+  if (error === "expired") {
+    return (
+      <AuthShell title={title}>
+        <div className="grid gap-5">
+          <FormError>{localize(locale, signInErrors.expired)}</FormError>
+          <Link
+            className="font-semibold text-accent underline underline-offset-2"
+            href="/connexion"
+          >
+            {localize(locale, {
+              fr: "Revenir à la connexion",
+              en: "Return to sign-in",
+            })}
+          </Link>
+        </div>
+      </AuthShell>
+    );
+  }
 
   return (
     <AuthShell
-      title={localize(locale, {
-        fr: "Vérification en deux étapes",
-        en: "Two-step verification",
-      })}
+      title={title}
       intro={
         backup
           ? localize(locale, {
@@ -76,10 +94,16 @@ export default function TwoFactorPage() {
             })
       }
     >
-      <form onSubmit={submit} className="grid gap-5">
-        <FormError>{error}</FormError>
+      <form
+        method="post"
+        onSubmit={submit}
+        className="grid gap-5"
+        aria-busy={pending}
+      >
+        <FormError>{error && localize(locale, signInErrors[error])}</FormError>
 
         <TextField
+          key={backup ? "backup" : "totp"}
           label={
             backup
               ? localize(locale, { fr: "Code de secours", en: "Backup code" })
@@ -94,8 +118,7 @@ export default function TwoFactorPage() {
           spellCheck={false}
           autoFocus
           required
-          value={code}
-          onChange={(event) => setCode(event.target.value)}
+          readOnly={pending}
           className="[&_input]:font-mono [&_input]:tracking-[0.3em]"
         />
 
@@ -108,10 +131,10 @@ export default function TwoFactorPage() {
 
         <button
           type="button"
+          disabled={pending}
           onClick={() => {
             setBackup((value) => !value);
-            setCode("");
-            setError("");
+            setError(null);
           }}
           className="justify-self-start type-small text-muted-foreground underline underline-offset-2 hover:text-foreground"
         >

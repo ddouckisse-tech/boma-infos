@@ -19,7 +19,6 @@ import {
   patchArticle,
 } from "./model/articleWrites";
 import {
-  articleMediaKeys,
   hasSharePhoto,
   SHARE_PHOTO_REQUIRED,
   countMissingAlt,
@@ -581,6 +580,10 @@ async function snapshot(
     title: article.title,
     dek: article.dek,
     body: article.body,
+    photos: {
+      heroMediaKey: article.heroMediaKey,
+      galleryMediaKeys: article.galleryMediaKeys,
+    },
     status: article.status,
   });
 }
@@ -624,7 +627,14 @@ export const create = mutation({
   },
 });
 
-async function publicationProblem(ctx: QueryCtx, article: Doc<"articles">) {
+async function publicationProblem(
+  ctx: QueryCtx,
+  article: Pick<
+    Doc<"articles">,
+    "title" | "dek" | "body" | "heroMediaKey" | "galleryMediaKeys"
+  >
+) {
+  if (!article.title.trim()) return "Ajoutez un titre avant de publier.";
   if (article.dek.trim() === "") {
     return "Un article publié doit porter un chapô.";
   }
@@ -661,14 +671,14 @@ export const save = mutation({
     assertSection(viewer, args.categorySlug);
 
     if (row.status === "published" || row.status === "scheduled") {
-      const previous = articleMediaKeys(row);
-      const next = articleMediaKeys(args);
-      const changed =
-        next.size !== previous.size ||
-        [...next].some((key) => !previous.has(key));
-      if (changed && !(await hasSharePhoto(ctx, args))) {
-        throw new Error(SHARE_PHOTO_REQUIRED);
-      }
+      if (args.auto)
+        throw new Error(
+          "Cet article est désormais publié ou programmé. Rechargez la page avant de le modifier."
+        );
+      if (!viewer.role.permissions.includes(PERMISSIONS.articlesPublish))
+        throw accessError("FORBIDDEN");
+      const problem = await publicationProblem(ctx, args);
+      if (problem) throw new Error(problem);
     }
 
     await snapshot(
@@ -732,6 +742,12 @@ export const setStatus = mutation({
     if (!row) throw accessError("FORBIDDEN");
     assertSection(viewer, row.categorySlug);
 
+    if (
+      status === "scheduled" &&
+      (!publishAt || !Number.isFinite(publishAt) || publishAt <= Date.now())
+    ) {
+      throw new Error("Choisissez une date de publication à venir.");
+    }
     if (status === "published" || status === "scheduled") {
       const problem = await publicationProblem(ctx, row);
       if (problem) throw new Error(problem);
@@ -773,6 +789,8 @@ export const setStatusMany = mutation({
   returns: v.number(),
   handler: async (ctx, { ids, status }) => {
     const viewer = await requirePermission(ctx, PERMISSIONS.articlesPublish);
+    if (status === "scheduled")
+      throw new Error("Programmez chaque article depuis son éditeur.");
     let done = 0;
     for (const id of [...new Set(ids)].slice(0, 50)) {
       const row = await ctx.db.get(id);
@@ -785,10 +803,7 @@ export const setStatusMany = mutation({
       ) {
         continue;
       }
-      if (
-        (status === "published" || status === "scheduled") &&
-        (await publicationProblem(ctx, row))
-      )
+      if (status === "published" && (await publicationProblem(ctx, row)))
         continue;
       const now = Date.now();
       await patchArticle(ctx, row, {
@@ -839,11 +854,27 @@ export const restoreVersion = mutation({
     if (!article) throw accessError("FORBIDDEN");
     assertSection(viewer, article.categorySlug);
 
-    await snapshot(ctx, article, viewer, "Avant restauration");
-    await patchArticle(ctx, article, {
+    // Older versions only captured text. Preserve the current photos for those.
+    const restored = {
       title: version.title,
       dek: version.dek,
       body: version.body,
+      heroMediaKey: version.photos
+        ? version.photos.heroMediaKey
+        : article.heroMediaKey,
+      galleryMediaKeys:
+        version.photos?.galleryMediaKeys ?? article.galleryMediaKeys,
+    };
+    if (article.status === "published" || article.status === "scheduled") {
+      if (!viewer.role.permissions.includes(PERMISSIONS.articlesPublish))
+        throw accessError("FORBIDDEN");
+      const problem = await publicationProblem(ctx, restored);
+      if (problem) throw new Error(problem);
+    }
+
+    await snapshot(ctx, article, viewer, "Avant restauration");
+    await patchArticle(ctx, article, {
+      ...restored,
       readingMinutes: readingMinutes(version.title, version.dek, version.body),
       searchText: searchText(
         version.title,

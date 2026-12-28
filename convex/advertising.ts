@@ -98,7 +98,7 @@ async function campaignMedia(
     return constrainAdMedia({ ...asset, ...metadata }, format, placements);
   }
   if (
-    row.storage.length > 8 ||
+    row.storage.length > 10 ||
     new Set(row.storage.map((variant) => variant.w)).size !== row.storage.length
   ) {
     throw new Error("Versions du média publicitaire invalides.");
@@ -111,8 +111,8 @@ async function campaignMedia(
   const files = await Promise.all(
     row.storage.map(async (variant) => {
       const file = await ctx.db.system.get(variant.storageId);
-      if (!file || file.contentType !== "image/webp")
-        throw new Error("Fichier WebP publicitaire indisponible.");
+      if (!file || file.contentType !== `image/${variant.format}`)
+        throw new Error("Fichier publicitaire indisponible.");
       return { w: variant.w, bytes: file.size };
     })
   );

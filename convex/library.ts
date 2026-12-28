@@ -16,6 +16,7 @@ import { accessError, PERMISSIONS, requirePermission } from "./model/access";
 import { recordAudit } from "./model/audit";
 import {
   mediaVariantValidator,
+  uploadFormat,
   storedRenditionValidator,
 } from "./model/content";
 import {
@@ -43,11 +44,9 @@ import {
  *    in AVIF and WebP at four widths and served from `public/medias/`. That
  *    is what makes the performance budget of §5.4 computable at build time,
  *    and it does not change.
- *  - **Uploads** from the médiathèque: the browser encodes the picture in
- *    WebP at up to five widths (240, 320, 640, 960, 1280) and sends each file to
- *    Convex file storage; the row records the renditions and the journal
- *    resolves their URLs at render time. No image pipeline at request time,
- *    no native library on the server.
+ *  - **Uploads** include a full-resolution rendition and progressively
+ *    smaller renditions for thumbnails and lists. The browser sends the
+ *    actual format for each file.
  *
  * The alternative text is mandatory (§3.5) before a picture is worth
  * placing; an upload starts without one and the screen says so until it is
@@ -61,7 +60,7 @@ import {
  */
 
 const renditionShape = v.object({
-  format: v.literal("webp"),
+  format: uploadFormat,
   w: v.number(),
   h: v.number(),
   bytes: v.number(),
@@ -93,11 +92,15 @@ const mediaShape = v.object({
    * `renditionUrlOf`); the demo library computes its own client-side.
    */
   thumbUrl: v.optional(v.string()),
+  previewUrl: v.optional(v.string()),
   uploadedAt: v.optional(v.number()),
 });
 
 /** What a picker needs to show a picture — and the advertising preview to size it. */
 const pickShape = v.object({
+  _id: v.optional(v.id("media")),
+  caption: v.optional(v.string()),
+  credit: v.optional(v.string()),
   key: v.string(),
   alt: v.string(),
   width: v.number(),
@@ -105,6 +108,7 @@ const pickShape = v.object({
   color: v.string(),
   variants: v.array(mediaVariantValidator),
   thumbUrl: v.optional(v.string()),
+  previewUrl: v.optional(v.string()),
 });
 
 const filterValidator = v.union(
@@ -170,8 +174,14 @@ function libraryQuery(
 /** Both posters remain protected while referenced, including paused campaigns. */
 async function campaignUsesMedia(ctx: QueryCtx, key: string): Promise<boolean> {
   const [primary, mobile] = await Promise.all([
-    ctx.db.query("adCampaigns").withIndex("by_media", (q) => q.eq("mediaKey", key)).first(),
-    ctx.db.query("adCampaigns").withIndex("by_mobile_media", (q) => q.eq("mobileMediaKey", key)).first(),
+    ctx.db
+      .query("adCampaigns")
+      .withIndex("by_media", (q) => q.eq("mediaKey", key))
+      .first(),
+    ctx.db
+      .query("adCampaigns")
+      .withIndex("by_mobile_media", (q) => q.eq("mobileMediaKey", key))
+      .first(),
   ]);
   return primary !== null || mobile !== null;
 }
@@ -218,7 +228,8 @@ async function libraryItem(
 
 async function pickItem(
   ctx: QueryCtx,
-  row: Doc<"media">
+  row: Doc<"media">,
+  preview = false
 ): Promise<Infer<typeof pickShape>> {
   return {
     key: row.key,
@@ -228,6 +239,8 @@ async function pickItem(
     color: row.color,
     variants: row.variants,
     thumbUrl: await thumbUrlOf(ctx, row),
+    ...(preview && { _id: row._id, caption: row.caption, credit: row.credit }),
+    previewUrl: preview ? await renditionUrlOf(ctx, row, row.width) : undefined,
   };
 }
 
@@ -266,7 +279,10 @@ export const get = query({
     await requirePermission(ctx, PERMISSIONS.newsroom);
     const row = await ctx.db.get(id);
     if (!row) return null;
-    return await libraryItem(ctx, row, await mediaIndexReady(ctx));
+    return {
+      ...(await libraryItem(ctx, row, await mediaIndexReady(ctx))),
+      previewUrl: await renditionUrlOf(ctx, row, row.width),
+    };
   },
 });
 
@@ -331,13 +347,13 @@ export const byKeys = query({
     return await Promise.all(
       rows
         .filter((row): row is Doc<"media"> => row !== null)
-        .map((row) => pickItem(ctx, row))
+        .map((row) => pickItem(ctx, row, true))
     );
   },
 });
 
 /**
- * The advertising preview's file: the rendition at least 640 px wide of
+ * The preview file: the full rendition or the largest available version of
  * one picture, looked up for the picture on screen rather than for the
  * whole library (see `renditionUrlOf`). `null` for the demo library, whose
  * files the screen derives from the key.
@@ -352,7 +368,7 @@ export const previewUrl = query({
       .withIndex("by_key", (q) => q.eq("key", key))
       .unique();
     if (!row) return null;
-    return (await renditionUrlOf(ctx, row, 640)) ?? null;
+    return (await renditionUrlOf(ctx, row, row.width)) ?? null;
   },
 });
 
@@ -392,7 +408,7 @@ export const update = mutation({
    Uploads
    ------------------------------------------------------------------------- */
 
-/** One short-lived URL per file; the browser POSTs the WebP blob to it. */
+/** One short-lived URL per file; the browser POSTs the image blob to it. */
 export const generateUploadUrl = mutation({
   args: {},
   returns: v.string(),
@@ -431,6 +447,36 @@ export const createUploaded = mutation({
       throw new Error("Couleur dominante invalide.");
     }
 
+    const renditions = [...args.renditions].sort((a, b) => a.w - b.w);
+    const largest = renditions.at(-1)!;
+    if (
+      renditions.length > 10 ||
+      largest.w !== args.width ||
+      largest.h !== args.height ||
+      new Set(renditions.map((r) => r.storageId)).size !== renditions.length
+    ) {
+      throw new Error("Les dimensions des versions reçues sont incohérentes.");
+    }
+    for (const [i, rendition] of renditions.entries()) {
+      if (
+        ![rendition.w, rendition.h].every(
+          (n) => Number.isSafeInteger(n) && n > 0
+        ) ||
+        rendition.w === renditions[i - 1]?.w
+      ) {
+        throw new Error("Dimensions de photo invalides.");
+      }
+      const file = await ctx.db.system.get(rendition.storageId);
+      if (
+        !file ||
+        file.contentType !== `image/${rendition.format}` ||
+        file.size !== rendition.bytes ||
+        file.size <= 0
+      ) {
+        throw new Error("Photo incomplète ou illisible. Réessayez l’envoi.");
+      }
+    }
+
     let key = args.key;
     for (let attempt = 2; attempt < 100; attempt += 1) {
       const clash = await ctx.db
@@ -438,10 +484,11 @@ export const createUploaded = mutation({
         .withIndex("by_key", (q) => q.eq("key", key))
         .unique();
       if (!clash) break;
-      key = `${args.key}-${attempt}`;
+      if (attempt === 99)
+        throw new Error("Renommez cette photo avant de la renvoyer.");
+      key = `${args.key.slice(0, 77)}-${attempt}`;
     }
 
-    const renditions = [...args.renditions].sort((a, b) => a.w - b.w);
     const text = {
       key,
       alt: args.alt.trim(),
@@ -457,7 +504,7 @@ export const createUploaded = mutation({
       height: args.height,
       color: args.color.toLowerCase(),
       variants: renditions.map((r) => ({
-        format: "webp" as const,
+        format: r.format,
         w: r.w,
         h: r.h,
         bytes: r.bytes,

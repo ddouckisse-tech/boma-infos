@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { AdminEntry } from "@/components/custom/admin-entry";
 import { Container } from "@/components/custom/container";
-import { DataSaverToggle } from "@/components/custom/data-saver-toggle";
 import { LocalizedText } from "@/components/custom/localized-text";
 import { NAV_LEGAL_PAGES, PUBLISHER_NAME, SEARCH_INDEXABLE } from "@/lib/site";
 
@@ -23,26 +22,21 @@ export function Footer() {
           </p>
         )}
 
-        <div className="flex flex-wrap items-center justify-between gap-x-6">
-          <nav aria-label="Informations légales et contact / Legal information and contact">
-            <ul className="flex flex-wrap gap-x-5">
-              {links.map(({ href, label, en }) => (
-                <li key={href}>
-                  <Link
-                    href={href}
-                    prefetch={false}
-                    className="inline-flex min-h-11 items-center type-small text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
-                  >
-                    <LocalizedText fr={label} en={en} />
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </nav>
-          <div className="hidden lg:flex">
-            <DataSaverToggle />
-          </div>
-        </div>
+        <nav aria-label="Informations légales et contact / Legal information and contact">
+          <ul className="flex flex-wrap gap-x-5">
+            {links.map(({ href, label, en }) => (
+              <li key={href}>
+                <Link
+                  href={href}
+                  prefetch={false}
+                  className="inline-flex min-h-11 items-center type-small text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+                >
+                  <LocalizedText fr={label} en={en} />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
 
         <div className="flex flex-wrap items-center justify-between gap-x-3">
           <p className="type-small text-muted-foreground">

@@ -9,7 +9,7 @@ import { PartnerTag } from "@/components/custom/partner-tag";
 import { ResponsiveImage } from "@/components/custom/responsive-image";
 import { formatDate, formatReadingTime, isoDate } from "@/lib/format";
 import { localeDate } from "@/lib/i18n";
-import { getMediaAsset } from "@/lib/media";
+import { coverFor } from "@/lib/media";
 import { cn } from "@/lib/utils";
 import type { ArticleSummary } from "@/convex/model/content";
 
@@ -17,15 +17,17 @@ export function FeaturedHero({
   article,
   stacked = false,
   showCategory = true,
+  priority = true,
   headingLevel = 2,
 }: {
   article: ArticleSummary;
   stacked?: boolean;
   showCategory?: boolean;
+  priority?: boolean;
   headingLevel?: 2 | 3;
 }) {
   const Heading = headingLevel === 2 ? "h2" : "h3";
-  const media = getMediaAsset(article.heroMediaKey);
+  const media = coverFor(article);
 
   return (
     <article
@@ -43,9 +45,10 @@ export function FeaturedHero({
               ? "(min-width: 1280px) 832px, (min-width: 1024px) 66vw, calc(100vw - 32px)"
               : "(min-width: 1280px) 686px, (min-width: 768px) 55vw, calc(100vw - 32px)"
           }
-          maxWidth={960}
+          editorial
+          natural
           wrapperClassName="news-feature__image"
-          priority
+          priority={priority}
         />
       )}
 
@@ -65,6 +68,7 @@ export function FeaturedHero({
         <Heading className="news-feature__title font-display text-balance">
           <ArticleLink
             slug={article.slug}
+            hasEnglish={!!article.englishSummary}
             className="underline-offset-[5px] after:absolute after:inset-0 hover:underline"
           >
             <EditorialText

@@ -118,12 +118,12 @@ export default async function AboutPage() {
           </p>
 
           <h2 className="font-display type-h2">
-            <LocalizedText fr="Le poids d'une page" en="Page weight" />
+            <LocalizedText fr="Photos et vidéos" en="Photos and videos" />
           </h2>
           <p>
             <LocalizedText
-              fr="Au Gabon, chaque mégaoctet compte. Nous limitons la page d'accueil à 600 kilo-octets et un article à 400 kilo-octets. Le mode économie de données réduit encore la définition des images et ne télécharge aucune vidéo sans votre accord."
-              en="In Gabon, every megabyte matters. We cap the home page at 600 kilobytes and an article at 400 kilobytes. Data saver further reduces image resolution and never downloads video without your consent."
+              fr="Les photos s’adaptent à votre écran. Pour lancer une vidéo, sélectionnez « Lire la vidéo » sous son image."
+              en="Photos adapt to your screen. To start a video, select “Play video” below its image."
             />
           </p>
           <p className="flex flex-wrap gap-x-4 gap-y-2">

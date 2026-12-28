@@ -7,13 +7,13 @@ import { MEDIA } from "../mediaManifest";
  *
  * The demo library is pre-encoded offline and served from `public/medias/`;
  * a picture added from the médiathèque lives in Convex file storage instead,
- * as WebP renditions the browser encoded before sending. These two helpers
+ * as WebP, JPEG or PNG renditions the browser encoded before sending. These two helpers
  * turn the stored identifiers into signed URLs, for the grids, the pickers
  * and the public journal.
  */
 
 export type ResolvedRendition = {
-  format: "webp";
+  format: "webp" | "jpeg" | "png";
   w: number;
   h: number;
   bytes: number;
@@ -31,7 +31,7 @@ export async function resolveRenditions(
     const url = await ctx.storage.getUrl(rendition.storageId);
     if (url) {
       resolved.push({
-        format: "webp",
+        format: rendition.format,
         w: rendition.w,
         h: rendition.h,
         bytes: rendition.bytes,

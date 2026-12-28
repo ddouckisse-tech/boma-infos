@@ -52,6 +52,7 @@ const summaryFields = {
   authorSlug: v.string(),
   authorName: v.string(),
   heroMediaKey: v.optional(v.string()),
+  otherMediaKeys: v.optional(v.array(v.string())),
   publishedAt: v.number(),
   readingMinutes: v.number(),
   origin: v.union(v.literal("redaction"), v.literal("partenaire")),
@@ -133,6 +134,13 @@ function toSummary(article: Doc<"articles">, lookup: Lookup) {
     ? lookup.categories.get(article.subCategorySlug)
     : undefined;
   const author = lookup.authors.get(article.authorSlug);
+  // A published story may have a photo in its text or gallery only.
+  const alternatives = new Set(article.galleryMediaKeys);
+  for (const block of article.body) {
+    if (block.type === "image") alternatives.add(block.mediaKey);
+    if (block.type === "video") alternatives.add(block.posterMediaKey);
+  }
+  if (article.heroMediaKey) alternatives.delete(article.heroMediaKey);
   return {
     slug: article.slug,
     title: article.title,
@@ -152,6 +160,7 @@ function toSummary(article: Doc<"articles">, lookup: Lookup) {
     authorSlug: article.authorSlug,
     authorName: author?.name ?? "La rédaction",
     heroMediaKey: article.heroMediaKey,
+    ...(alternatives.size && { otherMediaKeys: [...alternatives] }),
     publishedAt: article.publishedAt,
     readingMinutes: article.readingMinutes,
     origin: article.origin,

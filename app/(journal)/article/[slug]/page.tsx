@@ -1,7 +1,7 @@
 import { ArticlePage, articleMetadata } from "./article-page";
 import { getRecentSlugs } from "@/lib/content/server";
 
-export const revalidate = 300;
+export const revalidate = 60;
 export const dynamicParams = true;
 
 export async function generateStaticParams() {

@@ -3,37 +3,13 @@ import {
   type NextRequest,
   type NextFetchEvent,
 } from "next/server";
-import {
-  DATA_SAVER_COOKIE,
-  DATA_SAVER_MAX_WIDTH,
-  downgradeMediaPath,
-} from "@/lib/data-saver";
 import { getAdSenseRuntimeConfig } from "@/lib/ads/adsense-config";
 import { articleLocale } from "@/lib/article-locale";
 import { LOCALE_COOKIE } from "@/lib/preferences";
 import { contentSecurityPolicy } from "@/lib/security-headers";
 
 /**
- * Two jobs at the edge, both invisible to the reader.
- *
- * ## 1. Data saver — CAHIER-DES-CHARGES.md §2.2
- *
- * The reader's choice lives in `localStorage` *and* in a cookie. The pages
- * stay fully static (no `cookies()` call anywhere, so nothing is rendered per
- * request); only the picture requests are intercepted here and rewritten to
- * the 480 px rendition of the same photograph.
- *
- * Why not two `<picture>` elements toggled by CSS, which is the usual trick:
- * **it does not work.** Measured in Chrome — an `<img loading="lazy">` inside
- * a `display: none` element is downloaded anyway, so the page paid for both
- * renditions. Rewriting the request costs nothing, halves the DOM, and covers
- * the one picture CSS could never have covered: the eagerly loaded lead
- * image.
- *
- * `Vary: Cookie` is declared in `next.config.ts` for `/medias/*`, so a cache
- * never serves a downgraded picture to a reader who did not ask for one.
- *
- * ## 2. Audience — §4.4 point 6, §5.4
+ * Locale redirects, audience measurement and CSP nonces for rendered pages.
  *
  * An article view is counted **here**, as the request passes, and nowhere
  * else. No third-party tracker (the legacy site loads MonsterInsights and
@@ -100,26 +76,13 @@ export function proxy(request: NextRequest, event: NextFetchEvent) {
     requestHeaders.set("x-nonce", nonce);
     requestHeaders.set("content-security-policy", policy);
   }
-  const options = { request: { headers: requestHeaders } };
-  const downgraded =
-    request.cookies.get(DATA_SAVER_COOKIE)?.value === "1"
-      ? downgradeMediaPath(pathname, DATA_SAVER_MAX_WIDTH)
-      : null;
-  let response: NextResponse;
-  if (downgraded) {
-    const url = request.nextUrl.clone();
-    url.pathname = downgraded;
-    response = NextResponse.rewrite(url, options);
-  } else {
-    response = NextResponse.next(options);
-  }
+  const response = NextResponse.next({ request: { headers: requestHeaders } });
   if (policy) response.headers.set("Content-Security-Policy", policy);
   return response;
 }
 
 export const config = {
-  // Nonces cover rendered pages; media keeps its existing data-saver rewrite.
   matcher: [
-    "/((?!api|_next/static|_next/image|icons/|documents/|favicon.ico).*)",
+    "/((?!api|_next/static|_next/image|medias/|icons/|documents/|favicon.ico).*)",
   ],
 };

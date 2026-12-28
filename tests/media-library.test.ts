@@ -29,8 +29,12 @@ import {
  * and check that what one screen costs no longer depends on the library.
  */
 
-type Item = {
+type Picture = {
   key: string;
+  thumbUrl?: string;
+  previewUrl?: string;
+};
+type Item = Picture & {
   alt: string;
   caption: string;
   usedBy: number | null;
@@ -42,9 +46,12 @@ const countLibrary = handlerOf<
   Record<string, never>,
   { missingAlt: number; indexReady: boolean }
 >(counts);
-const findByKeys = handlerOf<{ keys: string[] }, { key: string }[]>(byKeys);
+const findByKeys = handlerOf<{ keys: string[] }, Picture[]>(byKeys);
 const removePicture = handlerOf<{ id: string }, null>(remove);
-const getPicture = handlerOf<{ id: string }, { usedByCampaign: boolean }>(get);
+const getPicture = handlerOf<
+  { id: string },
+  Picture & { usedByCampaign: boolean }
+>(get);
 const runReindex = handlerOf<Record<string, unknown>, null>(reindex);
 const loadEditorOptions = handlerOf<Record<string, never>, object>(
   editorOptions
@@ -323,12 +330,41 @@ test("images déjà choisies : retrouvées par clé, sans lire la photothèque",
     ["wp-media-10"]
   );
   assert.equal(fake.reads.tables.media, 1);
-  assert.equal(fake.reads.urls, 1);
+  assert.equal(
+    fake.reads.urls,
+    2,
+    "vignette et aperçu de la seule photo choisie"
+  );
+  assert.equal(found[0].thumbUrl, "https://files.test/file-10-320");
+  assert.equal(found[0].previewUrl, "https://files.test/file-10-1280");
   await assert.rejects(
     findByKeys(ctx, {
       keys: Array.from({ length: 51 }, (_, index) => `wp-media-${index}`),
     })
   );
+});
+
+test("la grille ne charge que les vignettes, l’édition utilise la plus grande version disponible", async () => {
+  const fake = library(2);
+  const ctx = signedIn(fake);
+  const id = fake.all("media")[0]._id;
+  const grid = await listPage(ctx, {
+    paginationOpts: { numItems: 2, cursor: null },
+  });
+  assert.ok(grid.page.every((item) => item.thumbUrl && !item.previewUrl));
+  assert.equal(
+    (await getPicture(ctx, { id })).previewUrl,
+    "https://files.test/file-0-1280"
+  );
+  await fake.storage.delete("file-0-1280");
+  assert.equal(
+    (await getPicture(ctx, { id })).previewUrl,
+    "https://files.test/file-0-960"
+  );
+  for (const width of WIDTHS) await fake.storage.delete(`file-0-${width}`);
+  const [unavailable] = await findByKeys(ctx, { keys: ["wp-media-0"] });
+  assert.equal(unavailable.previewUrl, undefined);
+  assert.equal(unavailable.thumbUrl, undefined);
 });
 
 test("options de l'éditeur : plus aucune image", async () => {

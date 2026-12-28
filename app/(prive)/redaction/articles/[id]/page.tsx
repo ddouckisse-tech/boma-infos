@@ -1,13 +1,25 @@
 "use client";
 
-import { use, useCallback, useEffect, useRef, useState } from "react";
+import {
+  use,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAction, useMutation, useQuery } from "convex/react";
 import {
+  ArrowDown,
+  ArrowUp,
+  Check,
+  ChevronDown,
   Eye,
   ExternalLink,
   History,
+  Images,
   Save,
   Send,
   Sparkles,
@@ -20,6 +32,14 @@ import type { Id } from "@/convex/_generated/dataModel";
 import type { Block } from "@/convex/model/content";
 import { ActionButton } from "@/components/custom/action-button";
 import { AgentSuggestionCard } from "@/components/custom/agent-suggestion-card";
+import { ArticleLeaveGuard } from "@/components/custom/private-shell";
+import {
+  editGallery,
+  galleryKeys,
+  movePhoto,
+  publicationChecks,
+  requiresExplicitSave,
+} from "@/components/custom/article-publication";
 import { ArticlePreview } from "@/components/custom/article-preview";
 import { Editor } from "@/components/custom/editor";
 import {
@@ -44,7 +64,7 @@ type AgentKey =
   | "transcription";
 
 /** Agents an editor can fire from this screen. Agent 4 lives in the media
- *  library, agent 5 in the deposits queue, agent 6 runs at publication. */
+ *  library and agent 5 in the deposits queue. */
 const EDITOR_AGENTS: { key: AgentKey; label: string; hint: string }[] = [
   {
     key: "relecture",
@@ -71,7 +91,7 @@ const EDITOR_AGENTS: { key: AgentKey; label: string; hint: string }[] = [
 /**
  * Article editor — CDC §4.4.
  *
- * Autosave every four seconds of quiet, version history, preview, and the
+ * Autosave drafts after four seconds of quiet, version history, preview, and the
  * agent proposals **in the flank** rather than inline: a suggestion must
  * never look like something the text already says. Each one is accepted or
  * rejected on its own (`AgentSuggestionCard`), and rejecting one stops it
@@ -88,6 +108,8 @@ export default function ArticleEditorPage({
 
 function ArticleEditor({ articleId }: { articleId: Id<"articles"> }) {
   const router = useRouter();
+  const canLeaveRef = useContext(ArticleLeaveGuard);
+  const viewer = useQuery(api.accounts.me, {});
 
   const article = useQuery(api.newsroom.get, { id: articleId });
   const options = useQuery(api.newsroom.editorOptions, {});
@@ -113,6 +135,7 @@ function ArticleEditor({ articleId }: { articleId: Id<"articles"> }) {
     subCategorySlug: string;
     authorSlug: string;
     heroMediaKey: string;
+    galleryMediaKeys: string[];
     keyPoints: string;
     seoTitle: string;
     seoDescription: string;
@@ -120,6 +143,7 @@ function ArticleEditor({ articleId }: { articleId: Id<"articles"> }) {
     feature: "lead" | "top" | "dossier" | "none";
     tags: string;
   } | null>(null);
+  const [galleryOpen, setGalleryOpen] = useState(false);
   const [preview, setPreview] = useState(false);
   const [savedAt, setSavedAt] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -156,6 +180,7 @@ function ArticleEditor({ articleId }: { articleId: Id<"articles"> }) {
       subCategorySlug: article.subCategorySlug ?? "",
       authorSlug: article.authorSlug,
       heroMediaKey: article.heroMediaKey ?? "",
+      galleryMediaKeys: [...article.galleryMediaKeys],
       keyPoints: article.keyPoints.join("\n"),
       seoTitle: article.seo.title ?? "",
       seoDescription: article.seo.description,
@@ -165,11 +190,16 @@ function ArticleEditor({ articleId }: { articleId: Id<"articles"> }) {
     });
   }
 
-  const editable = article?.editable;
-  const galleryMediaKeys = article?.galleryMediaKeys;
+  const permissions: readonly string[] = viewer?.permissions ?? [];
+  const manualSave = article && requiresExplicitSave(article.status);
+  const editable =
+    article?.editable &&
+    permissions.includes("articles:write") &&
+    (!manualSave || permissions.includes("articles:publish"));
+  const canPublish = editable && permissions.includes("articles:publish");
   const persist = useCallback(
     async (auto: boolean) => {
-      if (!form || !editable || !galleryMediaKeys) return;
+      if (!form || !editable) return;
       const savedRevision = revision.current;
       const pendingSave = saveQueue.current.then(() =>
         save({
@@ -181,7 +211,7 @@ function ArticleEditor({ articleId }: { articleId: Id<"articles"> }) {
           subCategorySlug: form.subCategorySlug || undefined,
           authorSlug: form.authorSlug,
           heroMediaKey: form.heroMediaKey || undefined,
-          galleryMediaKeys,
+          galleryMediaKeys: form.galleryMediaKeys,
           keyPoints: form.keyPoints.split("\n").filter((line) => line.trim()),
           seo: {
             title: form.seoTitle || undefined,
@@ -207,17 +237,17 @@ function ArticleEditor({ articleId }: { articleId: Id<"articles"> }) {
       if (revision.current === savedRevision) setDirty(false);
       return result;
     },
-    [articleId, editable, form, galleryMediaKeys, save]
+    [articleId, editable, form, save]
   );
 
-  // Enregistrement automatique après quatre secondes de calme.
+  // Ne jamais appliquer une frappe directement à l’édition en ligne ou programmée.
   useEffect(() => {
-    if (!form || !dirty || busy) return;
+    if (!form || !dirty || busy || manualSave || !editable) return;
     const timer = setTimeout(() => {
       void persist(true).catch(() => setAutoError(true));
     }, AUTOSAVE_MS);
     return () => clearTimeout(timer);
-  }, [form, dirty, busy, persist]);
+  }, [form, dirty, busy, manualSave, editable, persist]);
 
   /**
    * Garde-fou de fermeture : l'enregistrement automatique attend quatre
@@ -225,28 +255,51 @@ function ArticleEditor({ articleId }: { articleId: Id<"articles"> }) {
    * l'onglet trois secondes trop tôt.
    */
   useEffect(() => {
-    if (!dirty) return;
+    if (!dirty && !busy) return;
+    if (canLeaveRef) {
+      canLeaveRef.current = () => {
+        if (busy) {
+          toast.info(
+            "Attendez la fin de l’opération avant de quitter l’article."
+          );
+          return false;
+        }
+        return window.confirm(
+          "Quitter cet article sans enregistrer vos dernières modifications ?"
+        );
+      };
+    }
     const warn = (event: BeforeUnloadEvent) => {
       event.preventDefault();
       event.returnValue = true;
     };
     window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+    return () => {
+      if (canLeaveRef) canLeaveRef.current = () => true;
+      window.removeEventListener("beforeunload", warn);
+    };
+  }, [dirty, busy, canLeaveRef]);
 
   const update = <Key extends keyof NonNullable<typeof form>>(
     key: Key,
     value: NonNullable<typeof form>[Key]
   ) => {
     revision.current += 1;
+    setAutoError(false);
     setDirty(true);
-    setForm((current) => (current ? { ...current, [key]: value } : current));
+    setForm((current) => {
+      if (!current) return current;
+      const next = { ...current, [key]: value };
+      if (key === "heroMediaKey" || key === "body")
+        next.galleryMediaKeys = galleryKeys(next);
+      return next;
+    });
   };
 
   if (article === null) {
     return <h1 className="font-display type-h1">Article introuvable</h1>;
   }
-  if (article === undefined || form === null) {
+  if (article === undefined || form === null || viewer === undefined) {
     return (
       <p role="status" className="type-body text-muted-foreground">
         Chargement…
@@ -266,6 +319,20 @@ function ArticleEditor({ articleId }: { articleId: Id<"articles"> }) {
     (item) => item.status !== "pending"
   );
 
+  const published = article.status === "published";
+  const gallery = galleryKeys(form);
+  const choosePhoto = (index: number, key: string) => {
+    if (key && key === gallery[index]) return;
+    const next = editGallery(form, index, key);
+    if (!next) {
+      toast.info("Cette photo figure déjà dans l’article.");
+      return;
+    }
+    update("galleryMediaKeys", next);
+  };
+  const checks = publicationChecks(form);
+  const missing = checks.filter((check) => !check.ready);
+  const ready = missing.length === 0;
   const act = async (task: () => Promise<unknown>, success: string) => {
     setBusy(true);
     try {
@@ -273,99 +340,138 @@ function ArticleEditor({ articleId }: { articleId: Id<"articles"> }) {
       await task();
       toast.success(success);
     } catch (error) {
+      setPreview(false);
       toast.error(humanError(error));
     } finally {
       setBusy(false);
     }
   };
 
+  const review = () => {
+    if (!ready) {
+      const first = document.getElementById(missing[0].target);
+      first?.scrollIntoView({ block: "start" });
+      const control =
+        first?.querySelector<HTMLElement>("input:not([hidden]), textarea") ??
+        first?.querySelector<HTMLElement>("button:not(:disabled)");
+      control?.focus({ preventScroll: true });
+      toast.info(
+        "À compléter avant publication — " +
+          missing.map((check) => check.label).join(", ")
+      );
+      return;
+    }
+    setPreview(true);
+  };
+
+  const confirmPublication = () => {
+    if (!canPublish || busy || !ready) return;
+    void act(
+      async () => {
+        if (dirty) await persist(false);
+        if (!published) await setStatus({ id: articleId, status: "published" });
+        setPreview(false);
+      },
+      published ? "Article mis à jour en ligne." : "Article publié."
+    );
+  };
+
   return (
     <>
-      <p className="type-small">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <Link
           href="/redaction/articles"
-          className="inline-flex min-h-11 items-center text-muted-foreground underline underline-offset-2 hover:text-foreground"
+          className="inline-flex min-h-11 items-center type-small font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
         >
           ← Articles
         </Link>
-      </p>
-
-      <div className="mt-3 flex flex-wrap items-start justify-between gap-3">
-        <h1 className="min-w-0 font-display type-h1 [overflow-wrap:anywhere]">
-          {form.title || "Sans titre"}
-        </h1>
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
-          {article.origin === "partenaire" && <PartnerTag size="small" />}
-          <StatusPill status={article.status} />
-        </div>
-      </div>
-      <p role="status" className="mt-1 type-small text-muted-foreground">
-        {dirty
-          ? autoError
-            ? "L’enregistrement automatique a échoué. Utilisez « Enregistrer » pour réessayer."
-            : "Modifications en cours d’enregistrement"
-          : `Dernière modification le ${formatDateTime(article.updatedAt)}`}
-        {!article.editable &&
-          " · lecture seule (rubrique hors de votre périmètre)"}
-      </p>
-
-      <div className="sticky top-[env(safe-area-inset-top)] z-20 mt-4 flex flex-wrap gap-2 rounded-xl border border-border bg-background p-2 shadow-floating lg:static lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none">
-        <ActionButton
-          type="button"
-          variant="outline"
-          aria-haspopup="dialog"
-          onClick={() => setPreview(true)}
-        >
-          <Eye aria-hidden="true" className="size-4" />
-          Aperçu
-        </ActionButton>
-        {article.editable && (
-          <ActionButton
-            type="button"
-            variant="outline"
-            disabled={busy}
-            onClick={() => act(() => persist(false), "Article enregistré.")}
-          >
-            <Save aria-hidden="true" className="size-4" />
-            Enregistrer
-          </ActionButton>
-        )}
-        {article.editable && article.status !== "published" && (
-          <ActionButton
-            type="button"
-            disabled={busy}
-            onClick={() =>
-              act(async () => {
-                if (dirty) await persist(false);
-                await setStatus({ id: articleId, status: "published" });
-              }, "Article publié.")
-            }
-          >
-            <Send aria-hidden="true" className="size-4" />
-            Publier
-          </ActionButton>
-        )}
-        {article.status === "published" && (
+        {article.origin === "partenaire" && <PartnerTag size="small" />}
+        <StatusPill status={article.status} />
+        {published && (
           <Link
             href={`/article/${article.slug}`}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 rounded-md px-3 type-small font-semibold touch-target hover:bg-surface-muted"
+            className="ms-auto inline-flex items-center gap-2 rounded-md type-small font-semibold touch-target hover:underline"
           >
             <ExternalLink aria-hidden="true" className="size-4" />
             Voir en ligne
           </Link>
         )}
       </div>
+      <h1 className="sr-only">{form.title || "Sans titre"}</h1>
+      <div className="sticky top-[env(safe-area-inset-top)] z-20 mt-2 rounded-xl border border-border bg-background p-2 shadow-floating lg:top-20">
+        <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
+          <ActionButton
+            type="button"
+            variant="outline"
+            aria-haspopup="dialog"
+            onClick={() => setPreview(true)}
+            className="px-2 sm:px-4"
+          >
+            <Eye aria-hidden="true" className="hidden size-4 sm:inline" />
+            Aperçu
+          </ActionButton>
+          {editable && !published && (
+            <ActionButton
+              type="button"
+              variant="outline"
+              className="px-2 sm:px-4"
+              disabled={busy || !dirty}
+              onClick={() => act(() => persist(false), "Article enregistré.")}
+            >
+              <Save aria-hidden="true" className="hidden size-4 sm:inline" />
+              Enregistrer
+            </ActionButton>
+          )}
+          {canPublish && (
+            <ActionButton
+              type="button"
+              className="px-2 sm:ms-auto sm:px-4"
+              disabled={busy || (published && !dirty)}
+              aria-haspopup="dialog"
+              onClick={review}
+            >
+              <Send aria-hidden="true" className="hidden size-4 sm:inline" />
+              {published ? "Mettre à jour" : "Publier"}
+            </ActionButton>
+          )}
+        </div>
+        <p role="status" className="mt-1 px-1 text-xs text-muted-foreground">
+          {!editable
+            ? "Lecture seule"
+            : dirty
+              ? autoError
+                ? "Échec de la sauvegarde. Réessayez avec « Enregistrer »."
+                : manualSave
+                  ? "Modifications non enregistrées"
+                  : "Enregistrement en cours…"
+              : `Enregistré le ${formatDateTime(article.updatedAt)}`}
+          {article.status === "scheduled" &&
+            ` · Publication prévue le ${formatDateTime(article.publishedAt)}`}
+        </p>
+      </div>
 
       <ArticlePreview
         open={preview}
-        onClose={() => setPreview(false)}
+        onClose={() => {
+          if (!busy) setPreview(false);
+        }}
+        confirmation={
+          canPublish && ready && (!published || dirty)
+            ? {
+                label: published ? "Mettre en ligne" : "Publier maintenant",
+                busy,
+                onConfirm: confirmPublication,
+              }
+            : undefined
+        }
         article={{
           title: form.title,
           dek: form.dek,
           body: form.body,
           heroMediaKey: form.heroMediaKey,
+          galleryMediaKeys: form.galleryMediaKeys,
           keyPoints: form.keyPoints.split("\n").filter((line) => line.trim()),
           category: parents.find((row) => row.slug === form.categorySlug)?.name,
           author: options?.authors.find((row) => row.slug === form.authorSlug)
@@ -376,13 +482,19 @@ function ArticleEditor({ articleId }: { articleId: Id<"articles"> }) {
 
       <nav
         aria-label="Sections de l’article"
-        className="mt-3 flex flex-wrap gap-x-3 lg:hidden"
+        className="mt-2 flex flex-wrap gap-x-4"
       >
         {[
-          ["contenu-article", "Contenu"],
-          ["publication", "Publication"],
+          ...(editable && !published
+            ? []
+            : [
+                ["contenu-article", "Contenu"],
+                ["photo", "Photo"],
+                ["corps", "Texte"],
+              ]),
+          ["publication", "Rubrique et signature"],
           ["referencement", "Référencement"],
-          ["suivi", "Suivi"],
+          ["suivi", "Versions et outils"],
         ].map(([section, label]) => (
           <a
             key={section}
@@ -394,30 +506,173 @@ function ArticleEditor({ articleId }: { articleId: Id<"articles"> }) {
         ))}
       </nav>
 
-      <div className="mt-4 grid gap-5 xl:mt-8 xl:grid-cols-[minmax(0,1fr)_minmax(16rem,21rem)] xl:gap-8">
+      {editable && !published && (
+        <nav
+          aria-label="Préparation de la publication"
+          className="mb-3 flex flex-wrap items-center gap-x-3 rounded-lg border border-border bg-card px-3 py-1 type-small"
+        >
+          <span className="font-semibold">
+            {ready ? "Prêt pour la relecture" : "Avant de publier"}
+          </span>
+          {checks.map(({ target, label, ready: complete }) => (
+            <a
+              key={target}
+              href={`#${target}`}
+              className="inline-flex min-h-11 items-center gap-1 underline-offset-4 hover:underline"
+            >
+              {complete ? (
+                <Check
+                  aria-hidden="true"
+                  className="size-4 text-success-token"
+                />
+              ) : (
+                <span
+                  aria-hidden="true"
+                  className="size-3 rounded-full border border-border-strong"
+                />
+              )}
+              <span className="sr-only">
+                {complete ? "Renseigné" : "À compléter"} ·{" "}
+              </span>
+              {label}
+            </a>
+          ))}
+        </nav>
+      )}
+
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(16rem,21rem)] xl:gap-8">
         <fieldset
-          disabled={busy || !article.editable}
-          className="grid min-w-0 gap-5"
+          disabled={busy || !editable}
+          className="grid min-w-0 grid-cols-1 gap-5"
         >
           <legend className="sr-only">Modifier l’article</legend>
           <section
             id="contenu-article"
-            className="scroll-mt-28 rounded-lg border border-border bg-card p-4 sm:p-6"
+            className="scroll-mt-36 rounded-lg border border-border bg-card p-4 sm:p-6 lg:scroll-mt-48"
           >
             <h2 className="font-display type-h2">Contenu</h2>
             <div className="mt-4 grid gap-5">
-              <TextField
-                label="Titre"
-                value={form.title}
-                onChange={(event) => update("title", event.target.value)}
-              />
-              <TextAreaField
-                label="Chapô"
-                value={form.dek}
-                onChange={(event) => update("dek", event.target.value)}
-              />
-              <div>
-                <p className="mb-2 type-small font-medium">Corps</p>
+              <div id="titre" className="scroll-mt-36 lg:scroll-mt-48">
+                <TextField
+                  label="Titre"
+                  value={form.title}
+                  onChange={(event) => update("title", event.target.value)}
+                />
+              </div>
+              <div
+                id="photo"
+                className="grid min-w-0 scroll-mt-36 gap-2 lg:scroll-mt-48"
+              >
+                <MediaPicker
+                  label="Photo de couverture"
+                  value={form.heroMediaKey}
+                  onChange={(key) => update("heroMediaKey", key)}
+                />
+                {!form.heroMediaKey && (
+                  <p className="type-small text-muted-foreground">
+                    Sans couverture, la première photo disponible de l’article
+                    sert au partage.
+                  </p>
+                )}
+              </div>
+              <details
+                className="group min-w-0 rounded-lg border border-border px-3"
+                onToggle={(event) => setGalleryOpen(event.currentTarget.open)}
+              >
+                <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-2 type-small font-semibold [&::-webkit-details-marker]:hidden">
+                  <Images className="size-4" aria-hidden="true" />
+                  Galerie photos
+                  <span className="font-normal text-muted-foreground">
+                    {gallery.length ? `(${gallery.length})` : "Facultatif"}
+                  </span>
+                  <ChevronDown
+                    aria-hidden="true"
+                    className="ms-auto size-4 group-open:rotate-180"
+                  />
+                </summary>
+                {galleryOpen && (
+                  <div className="grid min-w-0 grid-cols-1 gap-4 pb-4">
+                    <p className="type-small text-muted-foreground">
+                      Les photos apparaissent après le texte, dans l’ordre
+                      choisi. Sans couverture, la première photo ouvre
+                      l’article.
+                    </p>
+                    {gallery.map((key, index) => (
+                      <div key={key} className="grid min-w-0 grid-cols-1 gap-1">
+                        <MediaPicker
+                          label={`Photo ${index + 1}`}
+                          value={key}
+                          onChange={(replacement) =>
+                            choosePhoto(index, replacement)
+                          }
+                        />
+                        {gallery.length > 1 && (
+                          <div className="flex flex-wrap justify-end gap-2">
+                            <ActionButton
+                              type="button"
+                              variant="ghost"
+                              className="px-2"
+                              aria-label={`Monter la photo ${index + 1}`}
+                              disabled={index === 0}
+                              onClick={() =>
+                                update(
+                                  "galleryMediaKeys",
+                                  movePhoto(gallery, index, -1)
+                                )
+                              }
+                            >
+                              <ArrowUp className="size-4" aria-hidden="true" />{" "}
+                              Monter
+                            </ActionButton>
+                            <ActionButton
+                              type="button"
+                              variant="ghost"
+                              className="px-2"
+                              aria-label={`Descendre la photo ${index + 1}`}
+                              disabled={index === gallery.length - 1}
+                              onClick={() =>
+                                update(
+                                  "galleryMediaKeys",
+                                  movePhoto(gallery, index, 1)
+                                )
+                              }
+                            >
+                              <ArrowDown
+                                className="size-4"
+                                aria-hidden="true"
+                              />{" "}
+                              Descendre
+                            </ActionButton>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                    {editable && (
+                      <MediaPicker
+                        label="Ajouter une photo à la galerie"
+                        value=""
+                        allowNone={false}
+                        onChange={(key) => choosePhoto(gallery.length, key)}
+                      />
+                    )}
+                  </div>
+                )}
+              </details>
+              <div id="chapo" className="scroll-mt-36 lg:scroll-mt-48">
+                <TextAreaField
+                  label="Chapô"
+                  placeholder="Résumez l’information principale en quelques phrases."
+                  value={form.dek}
+                  onChange={(event) => update("dek", event.target.value)}
+                />
+              </div>
+              <div id="corps" className="scroll-mt-36 lg:scroll-mt-48">
+                <p className="mb-2 type-small font-medium">
+                  Texte de l’article{" "}
+                  <span className="font-normal text-muted-foreground">
+                    · 200 caractères minimum
+                  </span>
+                </p>
                 <Editor
                   blocks={form.body}
                   onChange={(blocks) => update("body", blocks)}
@@ -434,9 +689,9 @@ function ArticleEditor({ articleId }: { articleId: Id<"articles"> }) {
 
           <section
             id="publication"
-            className="scroll-mt-28 rounded-lg border border-border bg-card p-4 sm:p-6"
+            className="scroll-mt-36 rounded-lg border border-border bg-card p-4 sm:p-6 lg:scroll-mt-48"
           >
-            <h2 className="font-display type-h2">Publication</h2>
+            <h2 className="font-display type-h2">Rubrique et signature</h2>
             <div className="mt-4 grid gap-5 sm:grid-cols-2">
               <SelectField
                 label="Rubrique"
@@ -476,16 +731,6 @@ function ArticleEditor({ articleId }: { articleId: Id<"articles"> }) {
                   label: row.name,
                 }))}
               />
-              <MediaPicker
-                label="Image principale"
-                value={form.heroMediaKey}
-                onChange={(key) => update("heroMediaKey", key)}
-                className="sm:col-span-2"
-              />
-              <p className="type-small text-muted-foreground sm:col-span-2">
-                Cette image apparaît au partage. Une photo de l’article est
-                utilisée si aucune couverture n’est choisie.
-              </p>
               <SelectField
                 label="Mise en avant"
                 value={form.feature}
@@ -497,7 +742,7 @@ function ArticleEditor({ articleId }: { articleId: Id<"articles"> }) {
                 }
                 options={[
                   { value: "none", label: "Aucune" },
-                  { value: "lead", label: "Une principale" },
+                  { value: "lead", label: "Article principal" },
                   { value: "top", label: "À la une" },
                   { value: "dossier", label: "Dossier" },
                 ]}
@@ -513,14 +758,14 @@ function ArticleEditor({ articleId }: { articleId: Id<"articles"> }) {
 
           <section
             id="referencement"
-            className="scroll-mt-28 rounded-lg border border-border bg-card p-4 sm:p-6"
+            className="scroll-mt-36 rounded-lg border border-border bg-card p-4 sm:p-6 lg:scroll-mt-48"
           >
             <h2 className="font-display type-h2">Référencement</h2>
             <div className="mt-4 grid gap-5">
               <TextField
-                label="Slug"
+                label="Adresse de l’article"
                 spellCheck={false}
-                hint="Change l'adresse publique de l'article. Ajoutez une redirection si l'ancienne est déjà en ligne."
+                hint="Si l’article est déjà en ligne, conservez cette adresse pour préserver les liens partagés."
                 value={form.slug}
                 onChange={(event) => update("slug", event.target.value)}
               />
@@ -550,96 +795,117 @@ function ArticleEditor({ articleId }: { articleId: Id<"articles"> }) {
 
         <aside
           id="suivi"
-          className="grid min-w-0 scroll-mt-28 content-start gap-6"
+          className="grid min-w-0 scroll-mt-36 content-start gap-6 lg:scroll-mt-48"
         >
-          <section className="rounded-lg border border-border bg-card p-4">
-            <h2 className="flex items-center gap-2 font-display type-h3">
+          <details className="group rounded-lg border border-border bg-card p-4">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 type-body font-semibold [&::-webkit-details-marker]:hidden">
               <Sparkles
                 aria-hidden="true"
                 className="size-5 text-gold-600 dark:text-gold-400"
               />
-              Agents
-            </h2>
+              Aide à la rédaction {pending.length > 0 && `(${pending.length})`}
+              <ChevronDown
+                aria-hidden="true"
+                className="ms-auto size-4 group-open:rotate-180"
+              />
+            </summary>
             <p className="mt-1 type-small text-muted-foreground">
-              Un agent propose, un humain dispose. Enregistrez avant de lancer
-              un agent&nbsp;: il lit la version enregistrée.
+              {dirty
+                ? "Enregistrez vos modifications pour utiliser ces outils."
+                : "Les suggestions portent sur la dernière version enregistrée."}
             </p>
-            <div className="mt-3 grid gap-2">
-              {EDITOR_AGENTS.map((entry) => (
+            <fieldset
+              disabled={
+                busy ||
+                dirty ||
+                !editable ||
+                !permissions.includes("agents:run")
+              }
+              className="min-w-0 disabled:opacity-60"
+            >
+              <div className="mt-3 grid gap-2">
+                {EDITOR_AGENTS.map((entry) => (
+                  <button
+                    key={entry.key}
+                    type="button"
+                    disabled={busy || !editable}
+                    onClick={() =>
+                      act(async () => {
+                        await runAgent({ articleId, agent: entry.key });
+                      }, `Agent ${entry.label} lancé.`)
+                    }
+                    className="rounded-md border border-border p-2 text-start type-small hover:bg-surface-muted disabled:opacity-50"
+                  >
+                    <span className="font-semibold">{entry.label}</span>
+                    <span className="block text-muted-foreground">
+                      {entry.hint}
+                    </span>
+                  </button>
+                ))}
                 <button
-                  key={entry.key}
                   type="button"
-                  disabled={busy || !article.editable}
+                  disabled={busy || !editable}
                   onClick={() =>
                     act(async () => {
-                      await persist(false);
-                      await runAgent({ articleId, agent: entry.key });
-                    }, `Agent ${entry.label} lancé.`)
+                      await transcribe({ articleId });
+                    }, "Transcription programmée (traitement différé).")
                   }
                   className="rounded-md border border-border p-2 text-start type-small hover:bg-surface-muted disabled:opacity-50"
                 >
-                  <span className="font-semibold">{entry.label}</span>
+                  <span className="font-semibold">
+                    Transcription d&apos;interview
+                  </span>
                   <span className="block text-muted-foreground">
-                    {entry.hint}
+                    Passe le corps en texte horodaté puis en trame
+                    questions/réponses. Traitement différé par
+                    l&apos;ordonnanceur.
                   </span>
                 </button>
-              ))}
-              <button
-                type="button"
-                disabled={busy || !article.editable}
-                onClick={() =>
-                  act(async () => {
-                    await persist(false);
-                    await transcribe({ articleId });
-                  }, "Transcription programmée (traitement différé).")
-                }
-                className="rounded-md border border-border p-2 text-start type-small hover:bg-surface-muted disabled:opacity-50"
-              >
-                <span className="font-semibold">
-                  Transcription d&apos;interview
-                </span>
-                <span className="block text-muted-foreground">
-                  Passe le corps en texte horodaté puis en trame
-                  questions/réponses. Traitement différé par
-                  l&apos;ordonnanceur.
-                </span>
-              </button>
-            </div>
-          </section>
-
-          <section>
-            <h2 className="font-display type-h3">
-              Propositions ({pending.length})
-            </h2>
-            <div className="mt-3 grid gap-3">
-              {pending.length === 0 && (
-                <p className="type-small text-muted-foreground">
-                  Aucune proposition en attente.
-                </p>
-              )}
-              {pending.map((item) => (
-                <AgentSuggestionCard key={item._id} suggestion={item} />
-              ))}
-            </div>
-            {settled.length > 0 && (
-              <details className="mt-4">
-                <summary className="cursor-pointer type-small text-muted-foreground">
-                  Propositions déjà tranchées ({settled.length})
-                </summary>
+              </div>
+              <section className="mt-5">
+                <h2 className="font-display type-h3">
+                  Propositions ({pending.length})
+                </h2>
                 <div className="mt-3 grid gap-3">
-                  {settled.map((item) => (
+                  {pending.length === 0 && (
+                    <p className="type-small text-muted-foreground">
+                      Aucune proposition en attente.
+                    </p>
+                  )}
+                  {pending.map((item) => (
                     <AgentSuggestionCard key={item._id} suggestion={item} />
                   ))}
                 </div>
-              </details>
-            )}
-          </section>
+                {settled.length > 0 && (
+                  <details className="mt-4">
+                    <summary className="cursor-pointer type-small text-muted-foreground">
+                      Propositions déjà tranchées ({settled.length})
+                    </summary>
+                    <div className="mt-3 grid gap-3">
+                      {settled.map((item) => (
+                        <AgentSuggestionCard key={item._id} suggestion={item} />
+                      ))}
+                    </div>
+                  </details>
+                )}
+              </section>
+            </fieldset>
+          </details>
 
-          <section className="rounded-lg border border-border bg-card p-4">
-            <h2 className="flex items-center gap-2 font-display type-h3">
+          <details className="group rounded-lg border border-border bg-card p-4">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 type-body font-semibold [&::-webkit-details-marker]:hidden">
               <History aria-hidden="true" className="size-5" />
-              Versions
-            </h2>
+              Versions {versions && `(${versions.length})`}
+              <ChevronDown
+                aria-hidden="true"
+                className="ms-auto size-4 group-open:rotate-180"
+              />
+            </summary>
+            {dirty && (
+              <p className="type-small text-muted-foreground">
+                Enregistrez avant de restaurer une version.
+              </p>
+            )}
             <ul className="mt-3 grid gap-2">
               {(versions ?? []).length === 0 && (
                 <li className="type-small text-muted-foreground">
@@ -659,15 +925,22 @@ function ArticleEditor({ articleId }: { articleId: Id<"articles"> }) {
                   </div>
                   <button
                     type="button"
-                    disabled={busy || !article.editable}
-                    onClick={() =>
-                      act(async () => {
-                        if (dirty) await persist(false);
+                    disabled={busy || !editable || dirty}
+                    onClick={() => {
+                      if (
+                        !window.confirm(
+                          manualSave
+                            ? "Restaurer le texte et les photos enregistrées avec cette version ? La modification s’appliquera directement à l’édition publiée ou programmée."
+                            : "Restaurer le texte et les photos enregistrées avec cette version dans le brouillon ?"
+                        )
+                      )
+                        return;
+                      void act(async () => {
                         await restore({ id: version._id });
                         setSavedAt(0);
-                      }, "Version restaurée.")
-                    }
-                    className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 type-small hover:bg-surface-muted disabled:opacity-50"
+                      }, "Version restaurée.");
+                    }}
+                    className="inline-flex min-h-11 items-center gap-1 rounded-md border border-border px-2 py-1 type-small hover:bg-surface-muted disabled:opacity-50"
                   >
                     <Undo2 aria-hidden="true" className="size-3.5" />
                     Restaurer
@@ -675,20 +948,26 @@ function ArticleEditor({ articleId }: { articleId: Id<"articles"> }) {
                 </li>
               ))}
             </ul>
-          </section>
-          {article.editable && (
-            <section className="flex flex-wrap gap-2 rounded-lg border border-border bg-card p-4">
+          </details>
+          {canPublish && (
+            <section className="flex flex-wrap gap-2">
               {article.status === "published" ? (
                 <ActionButton
                   type="button"
                   variant="outline"
                   disabled={busy}
-                  onClick={() =>
-                    act(
+                  onClick={() => {
+                    if (
+                      !window.confirm(
+                        "Retirer cet article du journal et le repasser en brouillon ?"
+                      )
+                    )
+                      return;
+                    void act(
                       () => setStatus({ id: articleId, status: "draft" }),
                       "Article dépublié."
-                    )
-                  }
+                    );
+                  }}
                 >
                   Dépublier
                 </ActionButton>

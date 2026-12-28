@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
-import type { Doc, Id } from "./_generated/dataModel";
+import type { Doc } from "./_generated/dataModel";
 import { mutation, query } from "./_generated/server";
 import {
   accessError,
@@ -9,7 +9,7 @@ import {
   requirePermission,
   requireViewer,
 } from "./model/access";
-import { insertArticle, patchArticle } from "./model/articleWrites";
+import { insertArticle } from "./model/articleWrites";
 import { queueNotification, recordAudit } from "./model/audit";
 import { articleStatus, blockValidator } from "./model/content";
 import {
@@ -411,6 +411,16 @@ export const queue = query({
   },
 });
 
+/** Only a submitted, undecided revision can receive a newsroom decision. */
+function assertReviewable(row: Doc<"submissions">) {
+  if (
+    row.publishedArticleSlug ||
+    (row.status !== "submitted" && row.status !== "in_review")
+  ) {
+    throw new Error("Ce dépôt n’est plus en attente de décision.");
+  }
+}
+
 export const startReview = mutation({
   args: { id: v.id("submissions") },
   returns: v.null(),
@@ -458,6 +468,7 @@ export const requestChanges = mutation({
     }
     const row = await ctx.db.get(id);
     if (!row) throw accessError("FORBIDDEN");
+    assertReviewable(row);
 
     const now = Date.now();
     await ctx.db.patch(id, {
@@ -515,6 +526,7 @@ export const reject = mutation({
     }
     const row = await ctx.db.get(id);
     if (!row) throw accessError("FORBIDDEN");
+    assertReviewable(row);
 
     const now = Date.now();
     await ctx.db.patch(id, {
@@ -577,26 +589,74 @@ export const publishSubmission = mutation({
     const viewer = await requirePermission(ctx, PERMISSIONS.articlesPublish);
     const row = await ctx.db.get(args.id);
     if (!row) throw accessError("FORBIDDEN");
-    if (row.status === "rejected") {
-      throw new Error("Un dépôt refusé ne se publie pas : rouvrez-le d'abord.");
-    }
+    assertReviewable(row);
+    const allowed = viewer.profile.sectionSlugs ?? [];
+    if (
+      viewer.role.slug !== "administrateur" &&
+      allowed.length > 0 &&
+      !allowed.includes(args.categorySlug)
+    )
+      throw accessError("FORBIDDEN");
 
     const now = Date.now();
-    const publishedAt = args.publishAt ?? row.requestedPublishAt ?? now;
+    let publishedAt = now;
+    if (args.schedule) {
+      if (
+        args.publishAt === undefined ||
+        !Number.isFinite(new Date(args.publishAt).getTime()) ||
+        args.publishAt <= now
+      ) {
+        throw new Error(
+          "Choisissez une date et une heure à venir pour programmer ce dépôt."
+        );
+      }
+      publishedAt = args.publishAt;
+    } else if (args.publishAt !== undefined) {
+      throw new Error(
+        "Activez la programmation pour choisir une date de publication."
+      );
+    }
     const status = args.schedule
       ? ("scheduled" as const)
       : ("published" as const);
-
-    let slug = row.publishedArticleSlug ?? slugify(row.title);
-    let existing = await ctx.db
-      .query("articles")
-      .withIndex("by_slug", (q) => q.eq("slug", slug))
-      .unique();
-    if (existing && existing._id && !row.publishedArticleSlug) {
-      slug = `${slug}-${String(now).slice(-4)}`;
-      existing = null;
+    const [category, author] = await Promise.all([
+      ctx.db
+        .query("categories")
+        .withIndex("by_slug", (q) => q.eq("slug", args.categorySlug))
+        .unique(),
+      ctx.db
+        .query("authors")
+        .withIndex("by_slug", (q) => q.eq("slug", args.authorSlug))
+        .unique(),
+    ]);
+    if (!category?.isActive || category.parentSlug) {
+      throw new Error("Sélectionnez une rubrique de publication active.");
+    }
+    if (!author) throw new Error("Sélectionnez une signature disponible.");
+    if (
+      row.title.trim().length < 8 ||
+      !row.dek.trim() ||
+      plainText(row.body).trim().length < 200
+    ) {
+      throw new Error(
+        "Demandez à l’entreprise de compléter le titre, le chapô ou le texte avant publication."
+      );
     }
 
+    // A second click must never overwrite edits made in the article editor.
+    const base = slugify(row.title);
+    let slug = base;
+    let suffix = 2;
+    while (
+      await ctx.db
+        .query("articles")
+        .withIndex("by_slug", (q) => q.eq("slug", slug))
+        .first()
+    ) {
+      slug = `${base}-${suffix++}`;
+    }
+
+    const heroMediaKey = args.heroMediaKey || row.mediaKeys[0] || undefined;
     const tags = [KINDS[row.kind]];
     const common = {
       title: row.title,
@@ -605,8 +665,8 @@ export const publishSubmission = mutation({
       status,
       categorySlug: args.categorySlug,
       authorSlug: args.authorSlug,
-      heroMediaKey: args.heroMediaKey || row.mediaKeys[0] || undefined,
-      galleryMediaKeys: row.mediaKeys.slice(1),
+      heroMediaKey,
+      galleryMediaKeys: row.mediaKeys.filter((key) => key !== heroMediaKey),
       keyPoints: [] as string[],
       seo: {
         description: row.dek.slice(0, 160),
@@ -622,23 +682,23 @@ export const publishSubmission = mutation({
       searchText: searchText(row.title, row.dek, tags, row.body),
     };
 
-    if (!(await hasSharePhoto(ctx, common)))
+    const photo = heroMediaKey
+      ? { heroMediaKey, galleryMediaKeys: [], body: [] }
+      : common;
+    if (!(await hasSharePhoto(ctx, photo)))
       throw new Error(SHARE_PHOTO_REQUIRED);
 
-    let articleId: Id<"articles">;
-    if (existing) {
-      articleId = existing._id;
-      await patchArticle(ctx, existing, common);
-    } else {
-      articleId = await insertArticle(ctx, {
-        ...common,
-        slug,
-        createdAt: now,
-        views: 0,
-      });
-    }
+    const articleId = await insertArticle(ctx, {
+      ...common,
+      slug,
+      createdAt: now,
+      views: 0,
+    });
     await syncArticleMedia(ctx, articleId);
 
+    const publicationDate = new Date(publishedAt).toLocaleString("fr-FR", {
+      timeZone: "Africa/Libreville",
+    });
     await ctx.db.patch(args.id, {
       status,
       publishedArticleSlug: slug,
@@ -650,7 +710,7 @@ export const publishSubmission = mutation({
           at: now,
           status,
           comment: args.schedule
-            ? `Programmé pour le ${new Date(publishedAt).toLocaleString("fr-FR")}.`
+            ? `Programmé pour le ${publicationDate} (heure de Libreville).`
             : "Publié avec la mention « Contenu partenaire ».",
         },
       ],
@@ -665,7 +725,7 @@ export const publishSubmission = mutation({
         : `BOMA Infos — votre dépôt est publié : ${row.title}`,
       body: args.schedule
         ? `Bonjour,\n\n« ${row.title} » paraîtra le ` +
-          `${new Date(publishedAt).toLocaleString("fr-FR")}.\n\n` +
+          `${publicationDate} (heure de Libreville).\n\n` +
           `La rédaction de BOMA Infos`
         : `Bonjour,\n\n« ${row.title} » est en ligne :\n` +
           `/article/${slug}\n\nIl porte la mention « Contenu partenaire », ` +
@@ -693,11 +753,6 @@ export const publishSubmission = mutation({
       `${row.title} — contenu partenaire`
     );
 
-    if (!args.schedule) {
-      await ctx.scheduler.runAfter(0, internal.agentRuntime.composeSocial, {
-        articleId,
-      });
-    }
     return { slug, status };
   },
 });
@@ -710,6 +765,9 @@ export const reopen = mutation({
     const viewer = await requirePermission(ctx, PERMISSIONS.submissionsReview);
     const row = await ctx.db.get(id);
     if (!row) throw accessError("FORBIDDEN");
+    if (row.status !== "rejected" || row.publishedArticleSlug) {
+      throw new Error("Seul un dépôt refusé peut être rouvert.");
+    }
     const now = Date.now();
     await ctx.db.patch(id, {
       status: "changes_requested",

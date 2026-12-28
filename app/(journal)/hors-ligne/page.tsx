@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CloudOff, Gauge, RefreshCw } from "lucide-react";
+import { CloudOff, History, RefreshCw } from "lucide-react";
 import { Container } from "@/components/custom/container";
 import { LocalizedText } from "@/components/custom/localized-text";
 import { PageHeader } from "@/components/custom/page-header";
@@ -61,20 +61,20 @@ export default function OfflinePage() {
                   />
                   <span>
                     <LocalizedText
-                      fr="Réessayez une fois le réseau revenu — le journal se rechargera de lui-même."
-                      en="Try again when the network returns; the journal will reload automatically."
+                      fr="Une fois la connexion rétablie, rechargez cette page."
+                      en="Reload this page when you are back online."
                     />
                   </span>
                 </li>
                 <li className="flex gap-3">
-                  <Gauge
+                  <History
                     aria-hidden="true"
                     className="mt-1 size-4 shrink-0 text-muted-foreground"
                   />
                   <span>
                     <LocalizedText
-                      fr="Activez l'économie de données en bas de page : sur un réseau faible, les pages se chargent avec des images allégées et aucune vidéo."
-                      en="Turn on data saver at the bottom of the page. On a weak network, pages use lighter images and no video."
+                      fr="Consultez l’historique de votre navigateur pour retrouver un article déjà ouvert."
+                      en="Check your browser history to find an article you opened earlier."
                     />
                   </span>
                 </li>

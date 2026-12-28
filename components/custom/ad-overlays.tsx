@@ -38,18 +38,6 @@ type DisplayedOverlay = {
   desktop: boolean;
 };
 
-type DataConnection = { saveData?: boolean };
-
-function isLimited(dataSaver: boolean): boolean {
-  const connection = (navigator as Navigator & { connection?: DataConnection })
-    .connection;
-  return (
-    dataSaver ||
-    connection?.saveData === true ||
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  );
-}
-
 function hasReadingInterruption(): boolean {
   if (document.documentElement.dataset.pwaInstallActive === "true") return true;
   const dialogs = document.querySelectorAll<HTMLElement>(
@@ -66,7 +54,7 @@ function hasReadingInterruption(): boolean {
 /** First-party campaigns only. No image, focus change or overlay is emitted on the server. */
 export function AdOverlays({ creatives }: { creatives: AdCreative[] }) {
   const pathname = usePathname();
-  const { dataSaver, locale } = usePreferences();
+  const { locale } = usePreferences();
   const english = locale === "en";
   const subscribe = useCallback(
     (listener: () => void) => subscribeAds(pathname, listener),
@@ -80,12 +68,7 @@ export function AdOverlays({ creatives }: { creatives: AdCreative[] }) {
   const [displayed, setDisplayed] = useState<DisplayedOverlay | null>(null);
 
   useEffect(() => {
-    if (
-      !snapshot.ready ||
-      !isOverlayPage(pathname) ||
-      !creatives.length ||
-      dataSaver
-    )
+    if (!snapshot.ready || !isOverlayPage(pathname) || !creatives.length)
       return;
     let visibleMs = 0;
     let previous = performance.now();
@@ -117,7 +100,7 @@ export function AdOverlays({ creatives }: { creatives: AdCreative[] }) {
           visibleMs,
           scrollFraction: progress,
           blocked: interrupted,
-          limited: isLimited(dataSaver),
+          limited: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
           capUntil: getOverlayCap(now),
           now,
         }) ||
@@ -141,7 +124,7 @@ export function AdOverlays({ creatives }: { creatives: AdCreative[] }) {
       window.removeEventListener("scroll", check);
       document.removeEventListener("visibilitychange", check);
     };
-  }, [creatives, pathname, dataSaver, snapshot.ready, snapshot.dismissals]);
+  }, [creatives, pathname, snapshot.ready, snapshot.dismissals]);
 
   const close = useCallback(() => {
     if (!displayed) return;
@@ -178,7 +161,6 @@ export function AdOverlays({ creatives }: { creatives: AdCreative[] }) {
   if (
     !displayed ||
     displayed.pathname !== pathname ||
-    dataSaver ||
     !isCreativeActive(displayed.creative, snapshot.navigationAt) ||
     isCampaignDismissed(snapshot.dismissals, displayed.creative.id) ||
     isPlacementDismissed(snapshot.dismissals, displayed.placement)

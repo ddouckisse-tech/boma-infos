@@ -37,8 +37,8 @@ flottante compacte l’est. L’autre format sert de repli si aucune campagne du
 format prioritaire n’est disponible. Une publicité superposée apparaît seulement
 après un temps de lecture visible et 25 % de défilement. Une seule est permise
 pendant 24 heures, dès son affichage, même après navigation ou rechargement.
-Le lecteur peut fermer la publicité ; les préférences d’économie de données et
-de réduction des animations suspendent ces formats. Les campagnes ciblées sur
+Le lecteur peut fermer la publicité. La préférence de réduction des animations
+suspend ces formats. Les campagnes ciblées sur
 un autre écran ne téléchargent pas leur affiche.
 
 ## Cinq exemples fictifs
@@ -54,8 +54,8 @@ Le catalogue public est accessible depuis le pied de page, **Publicité**, à
 anciens liens des campagnes en pause restent valides.
 Les cinq anciennes campagnes supplémentaires restent en pause après réduction du catalogue.
 Les visuels originaux sont générés par `scripts/make-demo-ads.ts` et leur
-manifeste est séparé de la photothèque rédactionnelle. Les variantes comprennent
-480 px pour le mode économie de données.
+manifeste est séparé de la photothèque rédactionnelle. Le navigateur choisit la
+variante adaptée à l’emplacement et à la densité de l’écran.
 
 Le mode local explicite `ADS_MODE=preview` présente ces mêmes exemples sans
 écrire dans Convex. Le mode habituel `campaigns` diffuse uniquement les campagnes

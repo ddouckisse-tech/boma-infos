@@ -490,6 +490,48 @@ export const decide = mutation({
       };
     }
 
+    // A suggestion can only edit a current draft within the editor's scope.
+    // Live and scheduled changes must go through the article preview.
+    if (accept && suggestion.targetType === "article") {
+      const article = await ctx.db.get(suggestion.targetId as Id<"articles">);
+      const allowed = viewer.profile.sectionSlugs ?? [];
+      if (
+        !article ||
+        !viewer.role.permissions.includes(PERMISSIONS.articlesWrite) ||
+        (viewer.role.slug !== "administrateur" &&
+          allowed.length &&
+          !allowed.includes(article.categorySlug))
+      ) {
+        throw accessError("FORBIDDEN");
+      }
+      if (article.status === "published" || article.status === "scheduled") {
+        return {
+          applied: false,
+          message:
+            "Modifiez cet article dans l’éditeur pour valider la mise à jour avant diffusion.",
+        };
+      }
+      if (article.updatedAt > suggestion.createdAt) {
+        return {
+          applied: false,
+          message:
+            "Le texte a changé depuis cette proposition. Relancez la relecture.",
+        };
+      }
+      if (
+        suggestion.field === "interview" &&
+        article.body.some(
+          (block) => block.type === "image" || block.type === "video"
+        )
+      ) {
+        return {
+          applied: false,
+          message:
+            "Reportez les questions dans l’éditeur pour conserver les illustrations.",
+        };
+      }
+    }
+
     await ctx.db.patch(id, {
       status: accept ? "accepted" : "rejected",
       decidedBy: viewer.name,
@@ -675,7 +717,7 @@ async function apply(
     searchText: searchText(title, dek, tags, body),
     updatedAt: Date.now(),
   });
-  // La trame d'interview remplace tout le corps, images comprises.
+  // Maintenir les références des illustrations après toute modification.
   await syncArticleMedia(ctx, article._id);
   return true;
 }

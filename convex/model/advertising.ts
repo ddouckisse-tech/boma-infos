@@ -252,7 +252,7 @@ export function constrainAdMedia(
   const avif = eligible(asset.avif);
   if (!webp.some((variant) => variant.w >= MIN_WIDTH[format])) {
     throw new Error(
-      `Le média nécessite une version WebP d'au moins ${MIN_WIDTH[format]} px et de ${maxBytes / 1024} Kio maximum.`
+      `Le média nécessite une version d'au moins ${MIN_WIDTH[format]} px et de ${maxBytes / 1024} Kio maximum.`
     );
   }
   const urls = asset.urls

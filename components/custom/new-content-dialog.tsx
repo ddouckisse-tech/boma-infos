@@ -25,7 +25,7 @@ const KINDS: {
     kind: "article",
     label: "Article",
     icon: FileText,
-    hint: "Un papier dans une rubrique du journal.",
+    hint: "Créez un brouillon, puis ajoutez votre photo et votre texte.",
   },
   {
     kind: "editorial",
@@ -103,6 +103,7 @@ export function NewContentDialog({
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (busy) return;
     if (!category || !author) {
       toast.error("Créez d'abord une rubrique et une signature.");
       return;
@@ -116,11 +117,7 @@ export function NewContentDialog({
         categorySlug: category,
         authorSlug: author,
       });
-      toast.success(
-        kind === "editorial"
-          ? "Éditorial créé : à vous d'écrire."
-          : "Article créé : à vous d'écrire."
-      );
+      toast.success("Brouillon créé.");
       onClose();
       router.push(`/redaction/articles/${id}`);
     } catch (error) {
@@ -129,15 +126,23 @@ export function NewContentDialog({
     setBusy(false);
   };
 
-  const goToLibrary = () => {
+  const close = (goToLibrary = false) => {
+    if (busy) return;
+    if (
+      title.trim() &&
+      !window.confirm(
+        "Fermer sans créer le brouillon ? Le titre saisi sera perdu."
+      )
+    )
+      return;
     onClose();
-    router.push("/redaction/medias?ajouter=1");
+    if (goToLibrary) router.push("/redaction/medias?ajouter=1");
   };
 
   return (
     <Modal
       open={open}
-      onClose={onClose}
+      onClose={() => close()}
       label="Nouveau contenu"
       variant="panel"
     >
@@ -145,7 +150,8 @@ export function NewContentDialog({
         <h2 className="font-display type-h3">Nouveau contenu</h2>
         <button
           type="button"
-          onClick={onClose}
+          onClick={() => close()}
+          disabled={busy}
           aria-label="Fermer"
           className="inline-flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-surface-muted hover:text-foreground"
         >
@@ -166,6 +172,7 @@ export function NewContentDialog({
               <button
                 key={option.kind}
                 type="button"
+                disabled={busy}
                 role="tab"
                 aria-selected={selected}
                 onClick={() => setChosen(option.kind)}
@@ -187,9 +194,13 @@ export function NewContentDialog({
         </p>
 
         {kind === "images" ? (
-          <ActionButton type="button" onClick={goToLibrary} className="w-full">
+          <ActionButton
+            type="button"
+            onClick={() => close(true)}
+            className="w-full"
+          >
             <Images aria-hidden="true" className="size-4" />
-            Ouvrir la médiathèque et ajouter des images
+            Ajouter des images
           </ActionButton>
         ) : options === undefined ? (
           <p className="type-small text-muted-foreground" role="status">
@@ -200,26 +211,33 @@ export function NewContentDialog({
             role="status"
             className="rounded-md border border-warning-token/40 bg-warning-token/10 px-3 py-2 type-small"
           >
-            La rubrique « Éditorial » n&apos;est pas dans votre périmètre : un
-            administrateur peut l&apos;y ajouter depuis « Comptes ».
+            La rubrique « Éditorial » est hors de votre périmètre. Un
+            administrateur peut vous y donner accès depuis « Comptes ».
+          </p>
+        ) : !category || !author ? (
+          <p role="status" className="type-small text-muted-foreground">
+            Une rubrique autorisée et une signature sont nécessaires. Contactez
+            un administrateur pour les ajouter.
           </p>
         ) : (
           <form onSubmit={submit} className="grid gap-4">
             <TextField
               label="Titre de travail"
-              hint="Modifiable ensuite ; il sert à retrouver le brouillon."
+              hint="Vous pourrez le modifier avant de publier."
               placeholder={
                 kind === "editorial"
                   ? "Éditorial de la semaine"
                   : "Nouvel article"
               }
               autoFocus
+              disabled={busy}
               value={title}
               onChange={(event) => setTitle(event.target.value)}
             />
             {kind === "article" && (
               <SelectField
                 label="Rubrique"
+                disabled={busy}
                 value={category}
                 onChange={(event) => setCategorySlug(event.target.value)}
                 options={writable.map((row) => ({
@@ -231,6 +249,7 @@ export function NewContentDialog({
             {authors.length > 1 && (
               <SelectField
                 label="Signature"
+                disabled={busy}
                 value={author}
                 onChange={(event) => setAuthorSlug(event.target.value)}
                 options={authors.map((row) => ({
@@ -245,11 +264,7 @@ export function NewContentDialog({
               ) : (
                 <FileText aria-hidden="true" className="size-4" />
               )}
-              {busy
-                ? "Création…"
-                : kind === "editorial"
-                  ? "Créer l'éditorial et l'ouvrir"
-                  : "Créer l'article et l'ouvrir"}
+              {busy ? "Création…" : "Créer le brouillon"}
             </ActionButton>
           </form>
         )}

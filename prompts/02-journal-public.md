@@ -112,9 +112,8 @@ Moyens imposés :
 **Ajoute un contrôle automatique du budget** : une compilation qui dépasse un
 plafond doit **échouer**, pas avertir.
 
-Câble le **mode économie de données** posé au lot 1 : quand il est actif, images
-en basse définition, aucune vidéo préchargée, médias non essentiels remplacés
-par un espace réservé cliquable.
+Adapte les photos à la taille et à la densité de l’écran, en préservant la
+qualité du fichier envoyé. Charge les vidéos à la demande.
 
 ### 5. PWA et hors-ligne
 
