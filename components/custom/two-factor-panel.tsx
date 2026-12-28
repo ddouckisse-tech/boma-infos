@@ -9,6 +9,7 @@ import { ActionButton } from "@/components/custom/action-button";
 import { FormError } from "@/components/custom/auth-shell";
 import { TextField } from "@/components/custom/form-field";
 import { usePreferences } from "@/components/providers/preferences-provider";
+import { verificationCode, signInErrors } from "@/lib/sign-in";
 import { authClient } from "@/lib/auth-client";
 import { localize } from "@/lib/i18n";
 
@@ -68,11 +69,16 @@ export function TwoFactorPanel({ enabled }: { enabled: boolean }) {
   };
 
   const confirmEnrolment = async () => {
+    const normalized = verificationCode(code);
+    if (!normalized) {
+      setError(localize(locale, signInErrors.format));
+      return;
+    }
     setError("");
     setBusy(true);
     try {
       const result = await authClient.twoFactor.verifyTotp({
-        code: code.trim(),
+        code: normalized,
       });
       if (result.error) {
         setError(

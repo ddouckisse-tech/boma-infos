@@ -1,5 +1,6 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { AuthShell } from "@/components/custom/auth-shell";
 import { SignInForm } from "@/components/custom/sign-in-form";
 import { usePreferences } from "@/components/providers/preferences-provider";
@@ -18,15 +19,27 @@ import { localize } from "@/lib/i18n";
  */
 export default function SignInPage() {
   const { locale } = usePreferences();
+  const admin = useSearchParams().get("espace") === "redaction";
   return (
     <AuthShell
-      title={localize(locale, { fr: "Connexion", en: "Sign in" })}
-      intro={localize(locale, {
-        fr: "Espace réservé à la rédaction et aux entreprises partenaires.",
-        en: "Reserved for newsroom staff and partner companies.",
-      })}
+      title={
+        admin
+          ? "Administration"
+          : localize(locale, { fr: "Connexion", en: "Sign in" })
+      }
+      intro={
+        admin
+          ? localize(locale, {
+              fr: "Accès réservé à la rédaction de BOMA Infos.",
+              en: "BOMA Infos newsroom access.",
+            })
+          : localize(locale, {
+              fr: "Espace réservé à la rédaction et aux entreprises partenaires.",
+              en: "Reserved for newsroom staff and partner companies.",
+            })
+      }
     >
-      <SignInForm />
+      <SignInForm variant={admin ? "admin" : "default"} />
     </AuthShell>
   );
 }

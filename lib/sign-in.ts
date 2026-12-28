@@ -4,8 +4,24 @@ export const signInErrors = {
     en: "Incorrect sign-in details. Check your email address and password.",
   },
   code: {
-    fr: "Code incorrect ou expiré.",
-    en: "Incorrect or expired code.",
+    fr: "Code incorrect ou expiré. Vérifiez l’heure de votre téléphone et utilisez le dernier code affiché pour BOMA Infos.",
+    en: "Incorrect or expired code. Check your phone’s clock and enter the latest code for BOMA Infos.",
+  },
+  backup: {
+    fr: "Code de secours incorrect ou déjà utilisé. Vérifiez les majuscules ou choisissez un autre code.",
+    en: "Incorrect or previously used backup code. Check the letter case or use a different code.",
+  },
+  format: {
+    fr: "Saisissez les six chiffres de l’application d’authentification, y compris les zéros au début.",
+    en: "Enter all six digits from the authenticator app, including leading zeros.",
+  },
+  backupFormat: {
+    fr: "Saisissez les dix caractères du code de secours. Le tiret est facultatif.",
+    en: "Enter all ten characters of your backup code. The hyphen is optional.",
+  },
+  session: {
+    fr: "Code accepté, mais la session n’a pas pu être confirmée. Autorisez les cookies de BOMA Infos puis réessayez.",
+    en: "Code accepted, but the session could not be confirmed. Allow cookies for BOMA Infos and retry.",
   },
   expired: {
     fr: "La vérification a expiré. Recommencez la connexion.",
@@ -44,12 +60,8 @@ function classifyError(
       code === "TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE"
     )
       return "expired";
-    if (
-      status === 401 ||
-      code === "INVALID_CODE" ||
-      code === "INVALID_BACKUP_CODE"
-    )
-      return "code";
+    if (code === "INVALID_BACKUP_CODE") return "backup";
+    if (code === "INVALID_CODE" || code === "OTP_HAS_EXPIRED") return "code";
   } else if (
     status === 401 ||
     code === "INVALID_EMAIL_OR_PASSWORD" ||
@@ -88,4 +100,29 @@ export async function attemptSignIn(
     // Transport failures carry no information about the credentials.
   }
   return { error: "unavailable" };
+}
+
+/** Remove display separators only. Keep leading zeros and backup code case. */
+export function verificationCode(value: string, backup = false) {
+  const compact = value.replace(/[\s\u200b]/gu, "");
+  if (!backup) return /^\d{6}$/.test(compact) ? compact : null;
+  const parts = /^([a-zA-Z0-9]{5})[-\u2010\u2011\u2013]?([a-zA-Z0-9]{5})$/.exec(
+    compact
+  );
+  return parts ? parts[1] + "-" + parts[2] : null;
+}
+
+/** Never resubmit a consumed challenge to recover from a session read failure. */
+export async function confirmSignInSession(
+  read: () => Promise<{
+    data: { session: { userId: string }; user: { id: string } } | null;
+    error: unknown;
+  }>
+) {
+  try {
+    const { data, error } = await read();
+    return !error && !!data?.user?.id && data.session?.userId === data.user.id;
+  } catch {
+    return false;
+  }
 }

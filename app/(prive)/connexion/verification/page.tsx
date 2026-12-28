@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { ShieldCheck } from "lucide-react";
 import { ActionButton } from "@/components/custom/action-button";
 import { AuthShell, FormError } from "@/components/custom/auth-shell";
@@ -10,7 +10,13 @@ import { TextField } from "@/components/custom/form-field";
 import { usePreferences } from "@/components/providers/preferences-provider";
 import { authClient } from "@/lib/auth-client";
 import { localize } from "@/lib/i18n";
-import { attemptSignIn, signInErrors, type SignInError } from "@/lib/sign-in";
+import {
+  attemptSignIn,
+  confirmSignInSession,
+  signInErrors,
+  verificationCode,
+  type SignInError,
+} from "@/lib/sign-in";
 
 /**
  * Second factor — CDC §4.3.
@@ -22,17 +28,39 @@ import { attemptSignIn, signInErrors, type SignInError } from "@/lib/sign-in";
  * (`convex/auth.ts`).
  */
 export default function TwoFactorPage() {
-  const router = useRouter();
+  const admin = useSearchParams().get("espace") === "redaction";
+  const login = admin ? "/connexion?espace=redaction" : "/connexion";
   const { locale } = usePreferences();
   const [backup, setBackup] = useState(false);
   const [error, setError] = useState<SignInError | null>(null);
   const [pending, setPending] = useState(false);
 
+  const finish = async () => {
+    setPending(true);
+    const active = await confirmSignInSession(() =>
+      authClient.getSession({
+        query: { disableCookieCache: true },
+        fetchOptions: { cache: "no-store" },
+      })
+    );
+    if (!active) {
+      setError("session");
+      setPending(false);
+      return;
+    }
+    // Remount the private provider with the newly issued session cookie.
+    window.location.replace(admin ? "/redaction" : "/compte");
+  };
+
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (pending) return;
     const fields = new FormData(event.currentTarget);
-    const code = String(fields.get("code") ?? "").trim();
+    const code = verificationCode(String(fields.get("code") ?? ""), backup);
+    if (!code) {
+      setError(backup ? "backupFormat" : "format");
+      return;
+    }
     setPending(true);
     setError(null);
     const result = await attemptSignIn(
@@ -42,9 +70,7 @@ export default function TwoFactorPage() {
           : authClient.twoFactor.verifyTotp({ code }),
       {
         step: "verification",
-        admin:
-          new URLSearchParams(window.location.search).get("espace") ===
-          "redaction",
+        admin,
       }
     );
     if ("error" in result) {
@@ -52,22 +78,33 @@ export default function TwoFactorPage() {
       setPending(false);
       return;
     }
-    router.replace(result.destination);
-    router.refresh();
+    await finish();
   };
 
   const title = localize(locale, {
     fr: "Vérification en deux étapes",
     en: "Two-step verification",
   });
-  if (error === "expired") {
+  if (error === "expired" || error === "session") {
     return (
       <AuthShell title={title}>
         <div className="grid gap-5">
-          <FormError>{localize(locale, signInErrors.expired)}</FormError>
+          <FormError>{localize(locale, signInErrors[error])}</FormError>
+          {error === "session" && (
+            <ActionButton
+              type="button"
+              disabled={pending}
+              onClick={() => void finish()}
+            >
+              {localize(locale, {
+                fr: "Vérifier la session",
+                en: "Check session",
+              })}
+            </ActionButton>
+          )}
           <Link
             className="font-semibold text-accent underline underline-offset-2"
-            href="/connexion"
+            href={login}
           >
             {localize(locale, {
               fr: "Revenir à la connexion",
@@ -114,7 +151,9 @@ export default function TwoFactorPage() {
           }
           name="code"
           inputMode={backup ? "text" : "numeric"}
-          autoComplete="one-time-code"
+          autoComplete={backup ? "off" : "one-time-code"}
+          autoCapitalize="none"
+          autoCorrect="off"
           spellCheck={false}
           autoFocus
           required

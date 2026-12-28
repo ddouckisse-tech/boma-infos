@@ -77,8 +77,11 @@ export function AuthCard({
     : done
       ? title
       : localize(locale, { fr: "Espace privé", en: "Private area" });
-  const fullPage =
-    signingIn || admin ? "/connexion" : "/inscription-entreprise";
+  const fullPage = admin
+    ? "/connexion?espace=redaction"
+    : signingIn
+      ? "/connexion"
+      : "/inscription-entreprise";
 
   return (
     <Modal

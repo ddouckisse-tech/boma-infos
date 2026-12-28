@@ -48,7 +48,7 @@ export function AccessGuard({
         </p>
       </AuthLoading>
       <Unauthenticated>
-        <SignInRedirect />
+        <SignInRedirect newsroom={permission === "newsroom:access"} />
       </Unauthenticated>
       <Authenticated>
         <PermissionGate permission={permission}>{children}</PermissionGate>
@@ -57,12 +57,12 @@ export function AccessGuard({
   );
 }
 
-function SignInRedirect() {
+function SignInRedirect({ newsroom }: { newsroom: boolean }) {
   const router = useRouter();
   const { locale } = usePreferences();
   useEffect(() => {
-    router.replace("/connexion");
-  }, [router]);
+    router.replace(newsroom ? "/connexion?espace=redaction" : "/connexion");
+  }, [router, newsroom]);
   return (
     <p className="type-body text-muted-foreground" role="status">
       {localize(locale, {
