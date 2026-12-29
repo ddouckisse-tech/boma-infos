@@ -1,4 +1,4 @@
-import { getLatest, REVALIDATE_SECONDS } from "@/lib/content/server";
+import { getNewsEntries, REVALIDATE_SECONDS } from "@/lib/content/server";
 import { isDemoArticle } from "@/lib/content/demo";
 import { absoluteUrl, SEARCH_INDEXABLE, SITE } from "@/lib/site";
 
@@ -16,8 +16,6 @@ export const revalidate = 300;
  * days, capped at 1 000 entries.
  */
 
-const TWO_DAYS = 2 * 24 * 60 * 60 * 1000;
-
 const escape = (value: string) =>
   value
     .replace(/&/g, "&amp;")
@@ -26,15 +24,8 @@ const escape = (value: string) =>
     .replace(/"/g, "&quot;");
 
 export async function GET() {
-  const articles = SEARCH_INDEXABLE ? await getLatest(100) : [];
-  const now = Date.now();
-  const recent = articles.filter(
-    (article) =>
-      article.publishedAt >= now - TWO_DAYS &&
-      article.publishedAt <= now &&
-      article.origin === "redaction" &&
-      !isDemoArticle(article.slug)
-  );
+  const articles = SEARCH_INDEXABLE ? await getNewsEntries() : [];
+  const recent = articles.filter(({ slug }) => !isDemoArticle(slug));
 
   const entries = recent
     .map(

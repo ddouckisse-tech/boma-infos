@@ -134,6 +134,14 @@ for (const [placement, format] of [
       assert.equal(row.heroMediaKey ?? row.otherMediaKeys?.[0], key);
     }
     const files = await readPhotos();
+    assert.deepEqual(
+      (await article(reader, { slug, includeAssets: true }))?.assets,
+      files
+    );
+    assert.deepEqual(
+      (await homepage(reader, { includeAssets: true })).assets,
+      files
+    );
     assert.equal(files.length, 1);
     assert.equal(files[0].key, key);
     assert.equal(files[0].alt, photo.alt);
@@ -163,6 +171,11 @@ for (const [placement, format] of [
     assert.deepEqual(fake.writes, []);
     assert.deepEqual(await article(reader, { slug }), published);
     await changeStatus(editor, { id, status: "draft" });
+    assert.equal(await article(reader, { slug, includeAssets: true }), null);
+    assert.deepEqual(
+      (await homepage(reader, { includeAssets: true })).assets,
+      []
+    );
     assert.equal(await article(reader, { slug }), null);
     assert.deepEqual(await readPhotos(), []);
   });

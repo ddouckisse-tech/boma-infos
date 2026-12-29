@@ -685,7 +685,7 @@ export const reindex = internalMutation({
    Public journal
    ------------------------------------------------------------------------- */
 
-const publicAssetShape = v.object({
+export const publicAssetShape = v.object({
   key: v.string(),
   alt: v.string(),
   caption: v.string(),
@@ -730,38 +730,51 @@ export const publicAssets = query({
           .query("articles")
           .withIndex("by_status_date", (q) => q.eq("status", "published"))
           .collect();
-    const visible = mediaKeysUsedBy(published);
-    const rows = await Promise.all(
-      [...visible.keys()].map((key) =>
-        ctx.db
-          .query("media")
-          .withIndex("by_key", (q) => q.eq("key", key))
-          .unique()
-      )
-    );
-    const uploaded = rows.filter(
-      (row) => row !== null && row.storage && row.storage.length
-    );
-
-    const assets = [];
-    for (const row of uploaded) {
-      if (!row) continue;
-      if (!visible.has(row.key)) continue;
-      const renditions = await resolveRenditions(ctx, row);
-      if (!renditions || renditions.length === 0) continue;
-      assets.push({
-        key: row.key,
-        alt: row.alt,
-        caption: row.caption,
-        credit: row.credit,
-        license: row.license,
-        source: row.source,
-        color: row.color,
-        width: row.width,
-        height: row.height,
-        renditions,
-      });
-    }
-    return assets;
+    return (await resolvePublishedAssets(ctx, published)) ?? [];
   },
 });
+
+/** Only pass rows selected by the server, never client-supplied media keys.
+ * Fall back to the existing paged resolver for unusually large galleries. */
+export async function resolvePublishedAssets(
+  ctx: QueryCtx,
+  articles: readonly Doc<"articles">[],
+  maxKeys = Infinity
+) {
+  const visible = mediaKeysUsedBy(
+    articles.filter((row) => row.status === "published")
+  );
+  if (visible.size > maxKeys) return undefined;
+  const rows = await Promise.all(
+    [...visible.keys()].map((key) =>
+      ctx.db
+        .query("media")
+        .withIndex("by_key", (q) => q.eq("key", key))
+        .unique()
+    )
+  );
+  const uploaded = rows.filter(
+    (row) => row !== null && row.storage && row.storage.length
+  );
+
+  const assets = [];
+  for (const row of uploaded) {
+    if (!row) continue;
+    if (!visible.has(row.key)) continue;
+    const renditions = await resolveRenditions(ctx, row);
+    if (!renditions || renditions.length === 0) continue;
+    assets.push({
+      key: row.key,
+      alt: row.alt,
+      caption: row.caption,
+      credit: row.credit,
+      license: row.license,
+      source: row.source,
+      color: row.color,
+      width: row.width,
+      height: row.height,
+      renditions,
+    });
+  }
+  return assets;
+}

@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import { query, type QueryCtx } from "./_generated/server";
 import type { Doc } from "./_generated/dataModel";
 import { readCount, readCounts } from "./model/articleCounts";
+import { publicAssetShape, resolvePublishedAssets } from "./library";
 import { displayedViews } from "./model/audience";
 import { blockValidator, seoValidator } from "./model/content";
 import { englishArticleValidator } from "./model/translation";
@@ -67,6 +68,7 @@ const summaryFields = {
 const summaryValidator = v.object(summaryFields);
 
 const detailValidator = v.object({
+  assets: v.optional(v.array(publicAssetShape)),
   ...summaryFields,
   /** Only the article page shows it: a list would have to read the audience of every card. */
   views: v.number(),
@@ -125,6 +127,33 @@ async function loadLookup(ctx: QueryCtx): Promise<Lookup> {
   return {
     categories: new Map(categories.map((row) => [row.slug, row])),
     authors: new Map(authors.map((row) => [row.slug, row])),
+  };
+}
+
+/** An article detail needs only its two section labels and its byline. */
+async function articleLookup(
+  ctx: QueryCtx,
+  row: Doc<"articles">
+): Promise<Lookup> {
+  const section = (slug: string) =>
+    ctx.db
+      .query("categories")
+      .withIndex("by_slug", (q) => q.eq("slug", slug))
+      .unique();
+  const [category, sub, author] = await Promise.all([
+    section(row.categorySlug),
+    row.subCategorySlug ? section(row.subCategorySlug) : null,
+    ctx.db
+      .query("authors")
+      .withIndex("by_slug", (q) => q.eq("slug", row.authorSlug))
+      .unique(),
+  ]);
+  const categories = new Map<string, Doc<"categories">>();
+  if (category) categories.set(category.slug, category);
+  if (sub) categories.set(sub.slug, sub);
+  return {
+    categories,
+    authors: new Map(author ? [[author.slug, author]] : []),
   };
 }
 
@@ -272,6 +301,30 @@ export const latest = query({
   },
 });
 
+/** News sitemap: a bounded index range, no photos, bylines or full archive. */
+export const newsEntries = query({
+  args: {},
+  returns: v.array(
+    v.object({ slug: v.string(), title: v.string(), publishedAt: v.number() })
+  ),
+  handler: async (ctx) => {
+    const now = Date.now();
+    const rows = await ctx.db
+      .query("articles")
+      .withIndex("by_status_date", (q) =>
+        q
+          .eq("status", PUBLISHED)
+          .gte("publishedAt", now - 48 * 60 * 60 * 1000)
+          .lte("publishedAt", now)
+      )
+      .order("desc")
+      .take(100);
+    return rows
+      .filter((row) => row.origin === "redaction")
+      .map(({ slug, title, publishedAt }) => ({ slug, title, publishedAt }));
+  },
+});
+
 /** Sizes of the home page (CDC §4.2). */
 const HOME = { top: 4, latest: 6, perSection: 3, espacePro: 4 } as const;
 const ESPACE_PRO = "espace-pro";
@@ -286,8 +339,9 @@ const ESPACE_PRO = "espace-pro";
  * until 19/09/2026.
  */
 export const homepage = query({
-  args: {},
+  args: { includeAssets: v.optional(v.boolean()) },
   returns: v.object({
+    assets: v.optional(v.array(publicAssetShape)),
     lead: v.union(summaryValidator, v.null()),
     top: v.array(summaryValidator),
     dossier: v.union(summaryValidator, v.null()),
@@ -303,7 +357,7 @@ export const homepage = query({
     ),
     espacePro: v.array(summaryValidator),
   }),
-  handler: async (ctx) => {
+  handler: async (ctx, { includeAssets }) => {
     const lookup = await loadLookup(ctx);
     const featured = (feature: "lead" | "top" | "dossier") =>
       ctx.db
@@ -355,14 +409,29 @@ export const homepage = query({
       ) as string[]
     );
 
+    const latest = newest
+      .filter((row) => !taken.has(row.slug))
+      .slice(0, HOME.latest);
+    const assets = includeAssets
+      ? await resolvePublishedAssets(
+          ctx,
+          [
+            ...(leadRow ? [leadRow] : []),
+            ...(dossierRow ? [dossierRow] : []),
+            ...topRows,
+            ...latest,
+            ...sectionRows.flat(),
+            ...espaceProRows,
+          ],
+          100
+        )
+      : undefined;
     return {
+      ...(assets && { assets }),
       lead,
       top,
       dossier,
-      latest: newest
-        .filter((row) => !taken.has(row.slug))
-        .slice(0, HOME.latest)
-        .map(summary),
+      latest: latest.map(summary),
       bySection: sections
         .map((section, index) => ({
           slug: section.slug,
@@ -461,24 +530,26 @@ export const sectionCounts = query({
 });
 
 export const article = query({
-  args: { slug: v.string() },
+  args: { slug: v.string(), includeAssets: v.optional(v.boolean()) },
   returns: v.union(detailValidator, v.null()),
-  handler: async (ctx, { slug }) => {
+  handler: async (ctx, { slug, includeAssets }) => {
     const row = await ctx.db
       .query("articles")
       .withIndex("by_slug", (q) => q.eq("slug", slug))
       .unique();
     if (!row || row.status !== PUBLISHED) return null;
 
-    const [lookup, stats] = await Promise.all([
-      loadLookup(ctx),
+    const [lookup, stats, assets] = await Promise.all([
+      articleLookup(ctx, row),
       ctx.db
         .query("articleStats")
         .withIndex("by_slug", (q) => q.eq("slug", slug))
         .unique(),
+      includeAssets ? resolvePublishedAssets(ctx, [row], 100) : undefined,
     ]);
     const author = lookup.authors.get(row.authorSlug);
     return {
+      ...(assets && { assets }),
       ...toSummary(row, lookup),
       views: displayedViews(row, stats),
       ...(row.english && { english: row.english }),

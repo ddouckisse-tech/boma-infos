@@ -62,7 +62,24 @@ async function run<Query extends FunctionReference<"query", "public">>(
   try {
     // Un client par appel : `ConvexHttpClient` est un simple enrobage de
     // `fetch`, sans connexion persistante à réutiliser.
-    return await new ConvexHttpClient(url).query(reference, args);
+    const client = new ConvexHttpClient(url);
+    try {
+      return await client.query(reference, args);
+    } catch (cause) {
+      // convex deploy --cmd can build Next against the preceding API.
+      // Only retry a rejected optional field, never an outage or auth error.
+      if (
+        (label !== "journal.homepage" && label !== "journal.article") ||
+        !("includeAssets" in args) ||
+        !/(extra field|unexpected property)[^\n]*includeAssets/i.test(
+          String(cause)
+        )
+      )
+        throw cause;
+      const legacy = { ...args };
+      delete legacy.includeAssets;
+      return await client.query(reference, legacy);
+    }
   } catch (error) {
     throw new ContentUnavailableError(label, error);
   }
@@ -78,6 +95,11 @@ const readAssets = cache(async (slugsJson: string): Promise<MediaAsset[]> => {
     { articleSlugs: JSON.parse(slugsJson) as string[] },
     "library.publicAssets"
   );
+  return mapAssets(assets);
+});
+
+type Assets = FunctionReturnType<typeof api.library.publicAssets>;
+function mapAssets(assets: Assets): MediaAsset[] {
   return assets.map(({ key, renditions, ...metadata }) => ({
     ...metadata,
     id: key,
@@ -88,9 +110,9 @@ const readAssets = cache(async (slugsJson: string): Promise<MediaAsset[]> => {
     formats: Object.fromEntries(renditions.map((r) => [r.w, r.format])),
     urls: Object.fromEntries(renditions.map((r) => [`webp-${r.w}`, r.url])),
   }));
-});
+}
 
-async function withMedia<T>(read: Promise<T>): Promise<T> {
+async function withMedia<T>(read: Promise<T>, inline?: Assets): Promise<T> {
   const result = await read;
   const records = new Set<Record<string, unknown>>();
   const slugs = new Set<string>();
@@ -108,8 +130,10 @@ async function withMedia<T>(read: Promise<T>): Promise<T> {
     Object.values(record).forEach(visit);
   };
   visit(result);
-  const ordered = [...slugs].sort();
+  const ordered = inline ? [] : [...slugs].sort();
   const mediaAssets = new Map<string, MediaAsset>();
+  if (inline)
+    for (const asset of mapAssets(inline)) mediaAssets.set(asset.id, asset);
   // Bound the file-storage reads even on pages with several galleries.
   for (let offset = 0; offset < ordered.length; offset += 20) {
     const page = await readAssets(
@@ -127,9 +151,14 @@ export const getNavigation = cache(() =>
   run(api.journal.navigation, {}, "journal.navigation")
 );
 
-export const getHomepage = cache(() =>
-  withMedia(
-    run(api.journal.homepage, {}, "journal.homepage").then((home) => ({
+export const getHomepage = cache(async () => {
+  const { assets, ...home } = await run(
+    api.journal.homepage,
+    { includeAssets: true },
+    "journal.homepage"
+  );
+  return withMedia(
+    Promise.resolve({
       ...home,
       lead: withArticleSummaryEdition(home.lead),
       dossier: withArticleSummaryEdition(home.dossier),
@@ -140,9 +169,36 @@ export const getHomepage = cache(() =>
         articles: section.articles.map(withArticleSummaryEdition),
       })),
       espacePro: home.espacePro.map(withArticleSummaryEdition),
-    }))
-  )
-);
+    }),
+    assets
+  );
+});
+
+export const getNewsEntries = cache(async () => {
+  try {
+    return await run(api.journal.newsEntries, {}, "journal.newsEntries");
+  } catch (error) {
+    if (
+      !(error instanceof ContentUnavailableError) ||
+      !/could not find public function[^\n]*journal:newsEntries/i.test(
+        String(error.cause)
+      )
+    )
+      throw error;
+    const rows = await run(
+      api.journal.latest,
+      { limit: 100 },
+      "journal.latest"
+    );
+    const now = Date.now();
+    return rows.filter(
+      (row) =>
+        row.origin === "redaction" &&
+        row.publishedAt >= now - 48 * 60 * 60 * 1000 &&
+        row.publishedAt <= now
+    );
+  }
+});
 
 type SlugPage = FunctionReturnType<typeof api.journal.publishedSlugPage>;
 
@@ -219,9 +275,16 @@ export const getSectionCounts = cache(() =>
   run(api.journal.sectionCounts, {}, "journal.sectionCounts")
 );
 
-export const getArticle = cache((slug: string) =>
-  withMedia(readArticleEdition(slug))
-);
+export const getArticle = cache(async (slug: string) => {
+  const row = await run(
+    api.journal.article,
+    { slug, includeAssets: true },
+    "journal.article"
+  );
+  if (!row) return null;
+  const { assets, ...article } = row;
+  return withMedia(Promise.resolve(withArticleEdition(article)), assets);
+});
 
 export const getRelated = cache((slug: string, limit: number) =>
   withMedia(
