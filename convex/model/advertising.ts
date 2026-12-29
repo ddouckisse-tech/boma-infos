@@ -6,6 +6,7 @@ import {
   type AdFormat,
   type AdPlacement,
 } from "../../lib/ads/types";
+import { MAX_IMAGE_BYTES } from "../../lib/image-limits";
 import type { MediaAsset, MediaVariant } from "../../lib/media-core";
 
 export const adKind = v.union(v.literal("paid"), v.literal("house"));
@@ -248,11 +249,12 @@ export function validateAdAsset(asset: MediaAsset): string {
   return alt;
 }
 
-/** Only these renditions reach the browser, so no srcset can exceed its budget. */
+/** Prefer the lightest eligible sizes. Only verified uploads may use a fallback. */
 export function constrainAdMedia(
   asset: MediaAsset,
   format: AdFormat,
-  placements: readonly AdPlacement[] = []
+  placements: readonly AdPlacement[] = [],
+  source: "manifest" | "upload" = "manifest"
 ): MediaAsset {
   // A shared campaign must fit the tightest page that can display it.
   const maxBytes = placements.some((placement) =>
@@ -270,7 +272,26 @@ export function constrainAdMedia(
       .sort((a, b) => a.w - b.w);
   const webp = eligible(asset.webp);
   const avif = eligible(asset.avif);
-  if (!webp.some((variant) => variant.w >= MIN_WIDTH[format])) {
+  if (source === "upload" && !webp.some((v) => v.w >= MIN_WIDTH[format])) {
+    // The full-size original is not needed for a banner. Keep smaller
+    // responsive candidates and add only one suitable file above target.
+    const available = asset.webp.filter(
+      (v) => v.w <= MAX_WIDTH[format] && v.bytes <= MAX_IMAGE_BYTES
+    );
+    const best =
+      available
+        .filter((v) => v.w >= MIN_WIDTH[format])
+        .sort((a, b) => a.bytes - b.bytes || a.w - b.w)[0] ??
+      available.sort((a, b) => b.w - a.w)[0];
+    if (!best)
+      throw new CampaignValidationError(
+        "Choisissez une image de 5 Mo maximum avec une version adaptée à cet emplacement."
+      );
+    if (!webp.includes(best)) {
+      webp.push(best);
+      webp.sort((a, b) => a.w - b.w);
+    }
+  } else if (!webp.some((variant) => variant.w >= MIN_WIDTH[format])) {
     throw new CampaignValidationError(
       `Pour activer la campagne, choisissez une image de ${MIN_WIDTH[format]} à ${MAX_WIDTH[format]} px de large et de ${maxBytes / 1024} Kio maximum.`
     );

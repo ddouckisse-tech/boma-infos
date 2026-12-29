@@ -511,12 +511,18 @@ test("unavailable or invalid mobile files fall back publicly but block save and 
       await fake.db.patch(mobile._id, { alt: "" });
     else {
       fake.files.set("storage:mobile-budget", {
-        size: AD_ARTICLE_IMAGE_BUDGET + 1,
+        size: 5 * 1024 * 1024 + 1,
         contentType: "image/webp",
       });
       await fake.db.patch(mobile._id, {
         storage: [
-          { w: 640, h: 360, bytes: 1, storageId: "storage:mobile-budget" },
+          {
+            format: "webp",
+            w: 640,
+            h: 360,
+            bytes: 1,
+            storageId: "storage:mobile-budget",
+          },
         ],
       });
     }
@@ -677,7 +683,7 @@ test("mobile form saves oversized posters in pause, then validates both before d
   seedAsset(fake, primary);
   const key = "affiche-mobile-importee";
   const storageId = "storage:poster";
-  const bytes = 105_000;
+  const bytes = 5 * 1024 * 1024 + 1;
   fake.files.set(storageId, { size: bytes, contentType: "image/webp" });
   const [mediaId] = fake.seed("media", [
     {
@@ -706,20 +712,14 @@ test("mobile form saves oversized posters in pause, then validates both before d
   assert.equal((await fake.db.get(id))?.endsAt, draft.endsAt);
   assert.deepEqual(await readFeed(ctx, {}), []);
   assert.equal(fake.scheduled.length, 0);
-  await assert.rejects(
-    enable(ctx, { id, enabled: true }),
-    /principale.*55 Kio/
-  );
+  await assert.rejects(enable(ctx, { id, enabled: true }), /principale.*5 Mo/);
   const edit = { ...draft, id, mediaKey: primary, mobileMediaKey: key };
   await writeCampaign(ctx, edit);
   await assert.rejects(
     writeCampaign(ctx, { ...edit, enabled: true }),
-    /smartphone.*55 Kio/
+    /smartphone.*5 Mo/
   );
-  await assert.rejects(
-    enable(ctx, { id, enabled: true }),
-    /smartphone.*55 Kio/
-  );
+  await assert.rejects(enable(ctx, { id, enabled: true }), /smartphone.*5 Mo/);
   assert.equal(fake.all("adCampaigns").length, 1);
   assert.equal((await fake.db.get(id))?.enabled, false);
   await assert.rejects(
@@ -737,4 +737,63 @@ test("mobile form saves oversized posters in pause, then validates both before d
   await assert.rejects(writeCampaign(ctx, edit), /indisponible/);
   await writeCampaign(ctx, { ...input(), id });
   assert.equal((await readFeed(ctx, {}))[0]?.id, id);
+});
+
+test("a 5 MiB upload activates on both devices and delivers the smaller rendition", async () => {
+  const fake = createFakeDb();
+  const ctx = signedIn(fake);
+  const key = "poster-campagne";
+  const storage = [
+    { format: "webp", w: 320, h: 180, bytes: 24000, storageId: "mini" },
+    { format: "webp", w: 640, h: 360, bytes: 105000, storageId: "small" },
+    {
+      format: "webp",
+      w: 1280,
+      h: 720,
+      bytes: 5 * 1024 * 1024,
+      storageId: "full",
+    },
+  ];
+  for (const file of storage)
+    fake.files.set(file.storageId, {
+      size: file.bytes,
+      contentType: "image/webp",
+    });
+  const [mediaId] = fake.seed("media", [
+    {
+      key,
+      alt: "Affiche",
+      width: 1280,
+      height: 720,
+      color: "#123456",
+      caption: "",
+      credit: "",
+      source: "",
+      license: "",
+      storage,
+    },
+  ]);
+  const draft = input({
+    mediaKey: key,
+    mobileMediaKey: key,
+    placements: ["article-inline", "home-primary"],
+    enabled: false,
+  });
+  const id = await writeCampaign(ctx, draft);
+  assert.deepEqual(await readFeed(ctx, {}), []);
+  await enable(ctx, { id, enabled: true });
+  const [ad] = await readFeed(ctx, {});
+  for (const image of [ad.media, ad.mobileMedia!]) {
+    assert.deepEqual(
+      image.webp.map((v) => v.w),
+      [640]
+    );
+    assert.deepEqual(Object.keys(image.urls!), ["webp-640"]);
+  }
+  await fake.db.patch(mediaId, { storage: [storage[2]] });
+  await writeCampaign(ctx, { ...draft, id, enabled: true });
+  assert.equal(
+    (await readFeed(ctx, {}))[0].media.webp[0].bytes,
+    5 * 1024 * 1024
+  );
 });

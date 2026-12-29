@@ -82,3 +82,40 @@ test("les erreurs de format ou d’encodage sont signalées sans dégrader la r�
   assert.equal(canvas.width, 0);
   assert.equal(canvas.height, 0);
 });
+
+test("l’import bloque au-dessus de 5 Mo avant tout décodage", async () => {
+  await assert.rejects(
+    decodePhoto({ size: 5 * 1024 * 1024 + 1, type: "image/jpeg" } as File),
+    /5 Mo/
+  );
+});
+
+test("une conversion trop lourde est réessayée sans modifier les dimensions", async () => {
+  const { canvas } = fakeCanvas();
+  const limit = 5 * 1024 * 1024;
+  let calls = 0;
+  canvas.toBlob = (callback, mime) => {
+    calls++;
+    callback({ type: mime, size: calls === 1 ? limit + 1 : limit } as Blob);
+  };
+  const result = await encodePhoto(source, source.width, "image/jpeg", canvas);
+  assert.equal(result.blob.size, limit);
+  assert.equal(result.w, source.width);
+  assert.equal(calls, 2);
+});
+
+test("si le PNG ignore la compression, une version proportionnelle passe sous 5 Mo", async () => {
+  const { canvas, draws } = fakeCanvas("png");
+  canvas.toBlob = (callback) => {
+    callback({
+      type: "image/png",
+      size: canvas.width === source.width ? 6 * 1024 * 1024 : 4 * 1024 * 1024,
+    } as Blob);
+  };
+  const result = await encodePhoto(source, source.width, "image/png", canvas);
+  assert.ok(result.w < source.width && result.w > 1920);
+  assert.equal(result.h, Math.round((result.w * source.height) / source.width));
+  assert.equal(result.format, "png");
+  assert.equal(result.blob.size, 4 * 1024 * 1024);
+  assert.deepEqual(draws.at(-1), [source, 0, 0, result.w, result.h]);
+});

@@ -148,7 +148,13 @@ async function campaignMedia(
   format: AdFormat,
   placements: readonly AdPlacement[]
 ): Promise<MediaAsset> {
-  return constrainAdMedia(await readAdAsset(ctx, key), format, placements);
+  const asset = await readAdAsset(ctx, key);
+  return constrainAdMedia(
+    asset,
+    format,
+    placements,
+    asset.urls ? "upload" : "manifest"
+  );
 }
 
 async function validateForSave(ctx: QueryCtx, args: CampaignInput) {

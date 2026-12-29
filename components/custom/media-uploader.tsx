@@ -8,6 +8,7 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { ActionButton } from "@/components/custom/action-button";
 import { TextField } from "@/components/custom/form-field";
 import { decodePhoto, encodePhoto, uploadWidths } from "@/lib/prepare-upload";
+import { IMAGE_SIZE_ERROR, MAX_IMAGE_BYTES } from "@/lib/image-limits";
 import { humanError } from "@/lib/private";
 import { cn } from "@/lib/utils";
 
@@ -43,6 +44,7 @@ export function MediaUploader({
   const [dragging, setDragging] = useState(false);
   const [credit, setCredit] = useState("");
   const [file, setFile] = useState(initialFile);
+  const tooLarge = !!file && file.size > MAX_IMAGE_BYTES;
   const [alt, setAlt] = useState("");
   const [warning, setWarning] = useState("");
   const [size, setSize] = useState("");
@@ -55,7 +57,7 @@ export function MediaUploader({
     };
   }, []);
   useEffect(() => {
-    if (!file || !preview.current) return;
+    if (!file || file.size > MAX_IMAGE_BYTES || !preview.current) return;
     const url = URL.createObjectURL(file);
     preview.current.src = url;
     return () => URL.revokeObjectURL(url);
@@ -93,12 +95,15 @@ export function MediaUploader({
         // any thumbnail is sent. The library stores versions in sorted order.
         const targets = uploadWidths(bitmap.width).reverse();
         const renditions = [];
+        let previousWidth = Infinity;
         for (const [step, width] of targets.entries()) {
+          if (width >= previousWidth) continue;
           const { blob, format, w, h } = await encodePhoto(
             bitmap,
             width,
             photo.type
           );
+          previousWidth = w;
           patch(index, {
             state: "uploading",
             detail: `Envoi ${step + 1} sur ${targets.length}…`,
@@ -123,14 +128,14 @@ export function MediaUploader({
           alt: alt.trim(),
           caption: "",
           credit: credit.trim(),
-          width: bitmap.width,
-          height: bitmap.height,
+          width: renditions[0].w,
+          height: renditions[0].h,
           color: dominantColor(bitmap),
           renditions,
         });
         patch(index, {
           state: "done",
-          detail: `${bitmap.width} × ${bitmap.height} px`,
+          detail: `${renditions[0].w} × ${renditions[0].h} px`,
         });
       } catch (error) {
         patch(index, {
@@ -138,7 +143,11 @@ export function MediaUploader({
           detail:
             error instanceof TypeError
               ? "Transfert interrompu. Vérifiez votre connexion, puis réessayez."
-              : humanError(error),
+              : error instanceof Error &&
+                  "data" in error &&
+                  error.data === "IMAGE_TOO_LARGE"
+                ? IMAGE_SIZE_ERROR
+                : humanError(error),
         });
       } finally {
         bitmap?.close();
@@ -176,29 +185,37 @@ export function MediaUploader({
 
       {file ? (
         <div className="grid min-w-0 gap-3">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            ref={preview}
-            key={file.name}
-            alt="Aperçu de la photo à importer"
-            onLoad={({ currentTarget: image }) => {
-              setSize(`${image.naturalWidth} × ${image.naturalHeight} px`);
-              if (image.naturalWidth < 1200)
+          {tooLarge ? (
+            <p role="alert" className="type-small text-destructive">
+              {IMAGE_SIZE_ERROR}
+            </p>
+          ) : (
+            /* eslint-disable-next-line @next/next/no-img-element */
+            <img
+              ref={preview}
+              key={file.name}
+              alt="Aperçu de la photo à importer"
+              onLoad={({ currentTarget: image }) => {
+                setSize(`${image.naturalWidth} × ${image.naturalHeight} px`);
+                if (image.naturalWidth < 1200)
+                  setWarning(
+                    "Cette photo risque de manquer de netteté en grand. Une largeur d’au moins 1 200 px est conseillée pour la couverture."
+                  );
+              }}
+              onError={() =>
                 setWarning(
-                  "Cette photo risque de manquer de netteté en grand. Une largeur d’au moins 1 200 px est conseillée pour la couverture."
-                );
-            }}
-            onError={() =>
-              setWarning(
-                "Photo illisible. Choisissez un fichier JPEG, PNG ou WebP."
-              )
-            }
-            className="h-[min(32dvh,18rem)] w-full rounded-lg bg-surface-muted object-contain"
-          />
+                  "Photo illisible. Choisissez un fichier JPEG, PNG ou WebP."
+                )
+              }
+              className="h-[min(32dvh,18rem)] w-full rounded-lg bg-surface-muted object-contain"
+            />
+          )}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0 flex-1">
               <p className="truncate type-small font-medium">{file.name}</p>
-              <p className="type-small text-muted-foreground">{size}</p>
+              <p className="type-small text-muted-foreground">
+                {size ? `${size} · ` : ""}5 Mo maximum par image
+              </p>
             </div>
             <ActionButton
               type="button"
@@ -241,8 +258,8 @@ export function MediaUploader({
           <div>
             <p className="type-body font-semibold">Déposez vos images ici</p>
             <p className="mt-1 type-small text-muted-foreground">
-              JPEG, PNG ou WebP, jusqu&apos;à {MAX_FILES} à la fois. Résolution
-              d&apos;origine conservée.
+              JPEG, PNG ou WebP · 5 Mo maximum par image · {MAX_FILES} images
+              par envoi.
             </p>
           </div>
           <button
@@ -282,7 +299,7 @@ export function MediaUploader({
       {file && (
         <ActionButton
           type="button"
-          disabled={busy || !size || !alt.trim()}
+          disabled={busy || tooLarge || !size || !alt.trim()}
           onClick={() => void process([file])}
           className="justify-self-start"
         >

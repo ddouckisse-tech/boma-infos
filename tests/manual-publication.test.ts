@@ -394,3 +394,19 @@ test("Les liens sont réservés au brouillon avant publication et conservés dan
   await restore(editor, { id: history[0]._id });
   assert.deepEqual((await article(reader, { slug }))?.resources, resources);
 });
+
+test("la médiathèque accepte exactement 5 Mo par image et contrôle la taille réelle", async () => {
+  for (const extra of [0, 1]) {
+    const { fake, editor, photo } = await setup("jpeg");
+    const limit = 5 * 1024 * 1024;
+    photo.renditions[0].bytes = limit;
+    fake.files.set("full", { size: limit + extra, contentType: "image/jpeg" });
+    if (extra) {
+      await assert.rejects(upload(editor, photo), /IMAGE_TOO_LARGE/);
+      assert.equal(fake.all("media").length, 0);
+    } else {
+      await upload(editor, photo);
+      assert.equal(fake.all("media").length, 1);
+    }
+  }
+});

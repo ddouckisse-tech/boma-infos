@@ -3,7 +3,8 @@ import {
   paginationResultValidator,
   type PaginationOptions,
 } from "convex/server";
-import { v, type Infer } from "convex/values";
+import { MAX_IMAGE_BYTES } from "../lib/image-limits";
+import { ConvexError, v, type Infer } from "convex/values";
 import { internal } from "./_generated/api";
 import {
   internalMutation,
@@ -467,6 +468,8 @@ export const createUploaded = mutation({
         throw new Error("Dimensions de photo invalides.");
       }
       const file = await ctx.db.system.get(rendition.storageId);
+      if (file && file.size > MAX_IMAGE_BYTES)
+        throw new ConvexError("IMAGE_TOO_LARGE");
       if (
         !file ||
         file.contentType !== `image/${rendition.format}` ||

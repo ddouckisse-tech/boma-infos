@@ -887,7 +887,8 @@ function CampaignForm({
             <CampaignPreview media={selectedMedia} format={format} />
             <p className="type-small text-muted-foreground">
               L’image principale reste entièrement visible, sans recadrage.
-              Choisissez une création adaptée au format de la campagne.
+              Importez une image de 5 Mo maximum. Le site choisit
+              automatiquement une version adaptée.
             </p>
           </section>
           <section className="grid min-w-0 content-start gap-3">
@@ -898,9 +899,8 @@ function CampaignForm({
               allowNone
             />
             <p className="type-small text-muted-foreground">
-              Préparez un visuel au format 16:9, d’au moins 640 px de large,
-              avec un texte lisible sur un smartphone. Sans affiche dédiée,
-              l’affiche principale est utilisée.
+              5 Mo maximum. Format 16:9 et largeur de 640 px ou plus conseillés.
+              Sans affiche dédiée, l’affiche principale est utilisée.
             </p>
             {mobileMediaKey && mobileLookup === null && (
               <p role="status" className="type-small text-warning-token">
@@ -996,7 +996,7 @@ function CampaignForm({
             { value: "false", label: "En pause" },
             { value: "true", label: "Active selon son calendrier" },
           ]}
-          hint="En pause, la campagne est enregistrée sans diffusion. La largeur et le poids des affiches seront vérifiés à l’activation."
+          hint="En pause, la campagne est enregistrée sans diffusion. Vous pourrez l’activer plus tard."
         />
         {error && (
           <p role="alert" className="type-small text-destructive sm:col-span-2">
