@@ -397,14 +397,12 @@ body:has(.reader-dock [href="/fil"][aria-current]) .front-tab[href="/fil"] {
   object-fit: cover;
 }
 .news-front .news-feature__copy {
-  padding: 5rem clamp(1.15rem, 3vw, 2.25rem) 1.15rem;
-  background: linear-gradient(
-    transparent,
-    rgba(5, 14, 30, 0.82) 31%,
-    rgba(5, 14, 30, 0.97)
-  );
+  padding: 1.25rem clamp(1.15rem, 3vw, 2.25rem) 1.15rem;
+  background: rgb(0 0 0 / 68%);
+  border-top: 1px solid rgb(255 255 255 / 22%);
 }
 .news-front .news-feature__title {
+  color: #fff;
   font-size: clamp(2rem, 3.3vw, 3.15rem);
   line-height: 1.15;
   margin-top: 0;
@@ -632,7 +630,7 @@ html.dark .brief-section {
     gap: 1.3rem;
   }
   .news-front .news-feature__copy {
-    padding-block: 4rem 0.6rem;
+    padding-block: 0.9rem 0.6rem;
   }
   .news-front .news-feature__title {
     font-size: clamp(1.52rem, 6.7vw, 2rem);
