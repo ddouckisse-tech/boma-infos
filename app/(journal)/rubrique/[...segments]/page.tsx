@@ -1,14 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowDownWideNarrow, ArrowUpNarrowWide } from "lucide-react";
+import { SectionSort, TopicRail } from "./section-controls";
+import styles from "./rubrique.module.css";
 import { Advertising } from "@/components/custom/advertising";
 import { ArticleCard } from "@/components/custom/article-card";
 import { Container } from "@/components/custom/container";
 import { EmptyState } from "@/components/custom/empty-state";
 import { FeaturedHero } from "@/components/custom/featured-hero";
 import { LocalizedText } from "@/components/custom/localized-text";
-import { PageHeader } from "@/components/custom/page-header";
 import { Pagination } from "@/components/custom/pagination";
 import { Section } from "@/components/custom/section";
 import { BreadcrumbStructuredData } from "@/components/custom/structured-data";
@@ -18,7 +18,7 @@ import {
   getSectionCounts,
   getSectionPage,
 } from "@/lib/content/server";
-import { categoryDescription, categoryLabel } from "@/lib/i18n";
+import { categoryLabel } from "@/lib/i18n";
 import {
   buildSections,
   findSection,
@@ -32,7 +32,6 @@ import {
   DEMO_CONTENT_NOTICE,
   EDITORIAL_ROBOTS,
 } from "@/lib/site";
-import { cn } from "@/lib/utils";
 
 // Littéral et non `REVALIDATE_SECONDS` : Next analyse statiquement les
 // exports de configuration de segment et n'en résout pas les identifiants
@@ -231,7 +230,15 @@ export default async function SectionPage({
   if (!resolved) notFound();
 
   const { section, child, page, order } = resolved;
-  const copy = sectionCopy(section, child);
+  const heading: Record<string, string> = {
+    politique: "Politique au Gabon",
+    economie: "Économie du Gabon",
+    societe: "Société au Gabon",
+    tourisme: "Tourisme au Gabon",
+    culture: "Culture au Gabon",
+    sport: "Sport au Gabon",
+    environnement: "Environnement",
+  };
   const [list, counts] = await Promise.all([
     getSectionPage(section.slug, child?.slug, page, ARTICLES_PER_PAGE, order),
     getSectionCounts(),
@@ -257,172 +264,86 @@ export default async function SectionPage({
     list.page === 1 && order === "recent" ? list.items[0] : undefined;
   const remaining = lead ? list.items.slice(1) : list.items;
 
-  const filterClass =
-    "inline-flex items-center gap-2 rounded-md border px-3 type-small font-medium transition-colors touch-target";
-
+  const topics = [{ slug: "", label: "Tout" }, ...section.children];
   return (
     <>
       <BreadcrumbStructuredData trail={trail} />
-
-      <PageHeader
-        title={
-          <LocalizedText
-            fr={copy.title}
-            en={categoryLabel(
-              "en",
-              child ? child.slug : section.slug,
-              child ? child.label : section.label
-            )}
-          />
-        }
-        description={
-          <LocalizedText
-            fr={copy.description}
-            en={categoryDescription(
-              "en",
-              child ? child.slug : section.slug,
-              child?.description || section.description
-            )}
-          />
-        }
-        breadcrumb={
-          <nav aria-label="Fil d’Ariane / Breadcrumb">
-            <ol className="flex flex-wrap items-center gap-x-1">
-              {trail.slice(0, -1).map((item) => (
-                <li key={item.href} className="flex items-center gap-1">
-                  <Link
-                    href={item.href}
-                    prefetch={false}
-                    className="inline-flex min-h-11 items-center text-accent underline-offset-4 hover:underline"
-                  >
-                    {item.href === "/" ? (
-                      <LocalizedText fr="Accueil" en="Home" />
-                    ) : (
-                      <LocalizedText
-                        fr={item.name}
-                        en={categoryLabel(
-                          "en",
-                          item.href.split("/").filter(Boolean).at(-1) ?? "",
-                          item.name
-                        )}
-                      />
-                    )}
-                  </Link>
-                  <span aria-hidden="true" className="text-muted-foreground">
-                    ›
-                  </span>
-                </li>
-              ))}
-              <li className="text-muted-foreground">
+      <Container as="header" className={styles.header}>
+        <div className={styles.bar}>
+          <h1>
+            <LocalizedText
+              fr={heading[section.slug] ?? section.label}
+              en={categoryLabel("en", section.slug, section.label)}
+            />
+            {child && (
+              <span className="sr-only">
+                {" "}
+                —{" "}
                 <LocalizedText
-                  fr={trail[trail.length - 1].name}
-                  en={categoryLabel(
-                    "en",
-                    trail[trail.length - 1].href
-                      .split("/")
-                      .filter(Boolean)
-                      .at(-1) ?? "",
-                    trail[trail.length - 1].name
-                  )}
+                  fr={child.label}
+                  en={categoryLabel("en", child.slug, child.label)}
                 />
-              </li>
-            </ol>
-          </nav>
-        }
-      />
-
-      <Container className="pt-6">
-        <div className="space-y-4">
-          {section.children.length > 0 && (
-            <nav
-              aria-label="Sous-rubriques / Subsections"
-              className="min-w-0 border-b border-border pb-4"
-            >
-              <ul className="flex flex-wrap gap-2">
-                <li>
-                  <Link
-                    href={buildHref(section.slug, undefined, order, 1)}
-                    prefetch={false}
-                    aria-current={!child ? "page" : undefined}
-                    className={cn(
-                      filterClass,
-                      !child
-                        ? "border-primary bg-primary text-primary-foreground"
-                        : "border-border hover:bg-surface-muted"
-                    )}
-                  >
-                    <LocalizedText fr="Tout" en="All" />
-                    <span data-numeric className="opacity-70">
-                      {countFor(section.slug)}
-                    </span>
-                  </Link>
-                </li>
-                {section.children.map((item) => (
-                  <li key={item.slug}>
-                    <Link
-                      href={buildHref(section.slug, item.slug, order, 1)}
-                      prefetch={false}
-                      aria-current={
-                        child?.slug === item.slug ? "page" : undefined
-                      }
-                      className={cn(
-                        filterClass,
-                        child?.slug === item.slug
-                          ? "border-primary bg-primary text-primary-foreground"
-                          : "border-border hover:bg-surface-muted"
-                      )}
-                    >
-                      <LocalizedText
-                        fr={item.label}
-                        en={categoryLabel("en", item.slug, item.label)}
-                      />
-                      <span data-numeric className="opacity-70">
-                        {countFor(item.slug)}
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </nav>
-          )}
-
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="type-small text-muted-foreground">
-              <LocalizedText fr="Trier" en="Sort" />
-            </span>
+              </span>
+            )}
+          </h1>
+          <SectionSort
+            recent={buildHref(section.slug, child?.slug, "recent", 1)}
+            oldest={buildHref(section.slug, child?.slug, "ancien", 1)}
+            ascending={order === "ancien"}
+          />
+          <noscript>
             <Link
-              href={buildHref(section.slug, child?.slug, "recent", 1)}
               prefetch={false}
-              aria-current={order === "recent" ? "true" : undefined}
-              className={cn(
-                filterClass,
-                order === "recent"
-                  ? "border-primary bg-primary text-primary-foreground"
-                  : "border-border hover:bg-surface-muted"
+              href={buildHref(
+                section.slug,
+                child?.slug,
+                order === "ancien" ? "recent" : "ancien",
+                1
               )}
             >
-              <ArrowDownWideNarrow aria-hidden="true" className="size-4" />
-              <LocalizedText fr="Plus récents" en="Newest" />
-            </Link>
-            <Link
-              href={buildHref(section.slug, child?.slug, "ancien", 1)}
-              prefetch={false}
-              aria-current={order === "ancien" ? "true" : undefined}
-              className={cn(
-                filterClass,
-                order === "ancien"
-                  ? "border-primary bg-primary text-primary-foreground"
-                  : "border-border hover:bg-surface-muted"
+              {order === "ancien" ? (
+                <LocalizedText fr="Plus récents" en="Newest" />
+              ) : (
+                <LocalizedText fr="Plus anciens" en="Oldest" />
               )}
-            >
-              <ArrowUpNarrowWide aria-hidden="true" className="size-4" />
-              <LocalizedText fr="Plus anciens" en="Oldest" />
             </Link>
-          </div>
+          </noscript>
         </div>
+        {section.children.length > 0 && (
+          <TopicRail active={child?.slug ?? ""}>
+            {topics.map((item) => (
+              <li key={item.slug}>
+                <Link
+                  href={buildHref(
+                    section.slug,
+                    item.slug || undefined,
+                    order,
+                    1
+                  )}
+                  prefetch={false}
+                  aria-current={
+                    (child?.slug ?? "") === item.slug ? "page" : undefined
+                  }
+                >
+                  <LocalizedText
+                    fr={item.label}
+                    en={
+                      item.slug
+                        ? categoryLabel("en", item.slug, item.label)
+                        : "All"
+                    }
+                  />
+                  <span data-numeric>
+                    {countFor(item.slug || section.slug)}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </TopicRail>
+        )}
       </Container>
 
-      <Section spacing="compact">
+      <Section spacing="compact" className={styles.feed}>
         {list.items.some(({ slug }) => isDemoArticle(slug)) && (
           <div
             role="note"
@@ -470,36 +391,20 @@ export default async function SectionPage({
           </>
         ) : (
           <>
-            <p className="mb-6 type-small text-muted-foreground">
-              <span className="lc-fr" lang="fr">
-                <span data-numeric>{list.total}</span> article
-                {list.total > 1 ? "s" : ""} publié{list.total > 1 ? "s" : ""}
-                {list.pageCount > 1 && (
-                  <>
-                    {" "}
-                    — page <span data-numeric>{list.page}</span> sur{" "}
-                    <span data-numeric>{list.pageCount}</span>
-                  </>
-                )}
-              </span>
-              <span className="lc-en" lang="en">
-                <span data-numeric>{list.total}</span> published article
-                {list.total === 1 ? "" : "s"}
-                {list.pageCount > 1 && (
-                  <>
-                    {" "}
-                    — page <span data-numeric>{list.page}</span> of{" "}
-                    <span data-numeric>{list.pageCount}</span>
-                  </>
-                )}
-              </span>
-            </p>
+            {list.page > 1 && (
+              <p className="mb-2 type-small text-muted-foreground">
+                <LocalizedText
+                  fr={`Page ${list.page} sur ${list.pageCount}`}
+                  en={`Page ${list.page} of ${list.pageCount}`}
+                />
+              </p>
+            )}
             {lead && (
               <div
-                className="mb-6"
+                className={styles.lead}
                 data-nosnippet={isDemoArticle(lead.slug) ? "" : undefined}
               >
-                <FeaturedHero article={lead} showCategory={!child} />
+                <FeaturedHero article={lead} showCategory={false} />
               </div>
             )}
             {remaining.length > 0 && (
@@ -515,7 +420,7 @@ export default async function SectionPage({
                     <ArticleCard
                       article={article}
                       headingLevel={2}
-                      showCategory={!child}
+                      showCategory={false}
                     />
                   </li>
                 ))}
