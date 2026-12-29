@@ -140,7 +140,7 @@ html.dark :is(.journal-main, .journal-masthead, .journal-footer) {
 .news-brief__image {
   grid-area: 1 / 2;
   aspect-ratio: 4 / 3;
-  border-radius: 0.25rem;
+  border-radius: 0;
 }
 
 .news-brief-title {
@@ -265,9 +265,9 @@ html.dark :is(.journal-main, .journal-masthead, .journal-footer) {
 
 .news-article__title {
   margin-block-start: 0.375rem;
-  font-size: clamp(1.875rem, 1.4rem + 2.2vw, 3.25rem);
+  font-size: clamp(1.625rem, 1.18rem + 2.35vw, 3.25rem);
   line-height: 1.14;
-  letter-spacing: -0.027em;
+  letter-spacing: -0.03em;
 }
 
 .news-article__dek {
@@ -379,7 +379,7 @@ body:has(.reader-dock [href="/fil"][aria-current]) .front-tab[href="/fil"] {
   align-items: stretch;
   isolation: isolate;
   overflow: hidden;
-  border-radius: 1.15rem;
+  border-radius: 0;
   color: white;
   background: #101c31;
   min-height: clamp(29rem, 43vw, 37rem);
@@ -406,7 +406,7 @@ body:has(.reader-dock [href="/fil"][aria-current]) .front-tab[href="/fil"] {
 }
 .news-front .news-feature__title {
   font-size: clamp(2rem, 3.3vw, 3.15rem);
-  line-height: 1.1;
+  line-height: 1.15;
   margin-top: 0;
 }
 .news-front .news-feature__dek {
@@ -424,7 +424,8 @@ body:has(.reader-dock [href="/fil"][aria-current]) .front-tab[href="/fil"] {
 .news-front .news-feature__copy > div > a > span {
   color: #f6cb4a;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.115em;
+  font-weight: 800;
   font-size: 0.75rem;
 }
 .front-actions {
@@ -434,7 +435,7 @@ body:has(.reader-dock [href="/fil"][aria-current]) .front-tab[href="/fil"] {
   margin: 1.1rem 1.25rem 0;
 }
 .front-actions strong {
-  border-radius: 5px;
+  border-radius: 0;
   background: #f6cb4a;
   color: #101c31;
   padding: 0.37rem 0.67rem;
@@ -452,7 +453,7 @@ body:has(.reader-dock [href="/fil"][aria-current]) .front-tab[href="/fil"] {
   place-items: center;
   width: 44px;
   height: 44px;
-  border-radius: 50%;
+  border-radius: 0;
   background: var(--surface-muted);
   cursor: pointer;
 }
@@ -502,15 +503,46 @@ body:has(.reader-dock [href="/fil"][aria-current]) .front-tab[href="/fil"] {
 .news-brief__image {
   grid-area: 1/1;
   aspect-ratio: 1.15;
-  border-radius: 0.65rem;
+  border-radius: 0;
 }
 .news-card .lc-media {
-  border-radius: 0.85rem;
+  border-radius: 0;
+}
+.news-article__intro > div:first-child > a > .truncate,
+.news-card a > .truncate {
+  color: #155e9b;
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.115em;
+  text-transform: uppercase;
+}
+html.dark
+  :is(.news-article__intro > div:first-child, .news-card)
+  a
+  > .truncate {
+  color: #84c7ff;
+}
+:is(.news-feature__copy, .news-article__intro > div:first-child, .news-card)
+  a
+  > .truncate::before,
+.brief-section::before {
+  content: "";
+  display: inline-block;
+  vertical-align: 0.08em;
+  margin-inline-end: 0.52em;
+  width: 0.66em;
+  height: 0.66em;
+  background: currentColor;
+  border-radius: 50%;
+}
+.news-feature__meta :is(time, span[lang]),
+.news-card-meta :is(time, span[lang]) {
+  white-space: nowrap;
 }
 .brief-section {
   font-size: 0.68rem;
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.115em;
   font-weight: 750;
   color: #006d50;
 }
@@ -588,8 +620,9 @@ html.dark .brief-section {
     display: none;
   }
   .news-front .news-feature__meta {
-    font-size: 0.77rem;
-    margin-top: 0.25rem;
+    font-size: 0.76rem;
+    margin-top: 0.45rem;
+    text-wrap: pretty;
   }
   .front-actions {
     margin: 0.8rem 0.85rem 0;
@@ -606,4 +639,29 @@ html.dark .brief-section {
     position: relative;
     top: auto;
   }
+}
+
+/* Signature et informations de lecture. */
+.news-article__intro a[rel="author"],
+.news-feature__meta a {
+  font-weight: 700;
+}
+.news-article__intro p:has(> time),
+.news-card-meta {
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.news-article__intro p:has(> time) > span[lang] {
+  white-space: nowrap;
+}
+.news-article__intro p:has(> time) > span[lang]::before {
+  content: "";
+  display: inline-block;
+  vertical-align: -0.06em;
+  width: 0.9em;
+  height: 0.9em;
+  margin-inline-end: 0.4em;
+  background-color: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='black' fill='none' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M12 6v6l4 2'/%3E%3C/svg%3E")
+    center/contain no-repeat;
 }

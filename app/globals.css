@@ -182,7 +182,7 @@ article[data-edition="en"] .lc-en {
   --input: #7d869c;
   --ring: #1765e6; /* 5,20:1 sur blanc, 4,80:1 sur #F3F6FB */
 
-  --radius: 8px;
+  --radius: 0px;
 
   /* Séries de graphiques : uniquement des teintes de la charte */
   --chart-1: #0b1848;
@@ -331,22 +331,11 @@ article[data-edition="en"] .lc-en {
    5. Familles, rayons, espacements, ruptures
    -------------------------------------------------------------------------- */
 @theme {
-  /* Deux familles seulement (§3.2), auto-hébergées via next/font. */
   --font-sans:
-    var(--font-inter, Inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI",
-    sans-serif;
-  /* Titres : Source Serif 4, la serif de la charte (« BOMA », la citation).
-     Une seule graisse statique, 600 — celle mesurée sur la charte —, soit
-     22 Ko : demander deux graisses ferait servir le fichier variable, de
-     51 Ko. */
-  --font-display:
-    var(--font-source-serif, "Source Serif 4"), "Iowan Old Style", "Palatino Linotype", Georgia,
-    "Times New Roman", serif;
-  /* L'emphase de la charte : serif grasse italique, en or. Une face à part,
-     jamais préchargée — elle n'est téléchargée que par une page qui s'en
-     sert (`.boma-quote em`), et le contrôle de budget la compte alors. */
-  --font-emphasis:
-    var(--font-source-serif-italic, var(--font-display));
+    var(--font-manrope, Manrope), ui-sans-serif, system-ui, -apple-system,
+    "Segoe UI", sans-serif;
+  --font-display: var(--font-sans);
+  --font-emphasis: var(--font-display);
   --font-heading: var(--font-display);
   --font-mono:
     ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
@@ -354,25 +343,20 @@ article[data-edition="en"] .lc-en {
   --leading-body: 1.7;
   --leading-title: 1.15;
 
-  /* Colonne de lecture — §3.2 : « 65 à 75 caractères ».
-     La valeur littérale `68ch` du cahier des charges donne 86 caractères par
-     ligne avec Inter, dont le glyphe « 0 » (qui définit l'unité `ch`) est
-     large. On conserve la règle qui compte — la mesure en caractères — avec
-     un plafond de 39rem : mesuré à 65–74 caractères entre 768 et 1440 px, et
-     sous les 680 px de colonne de lecture du §3.3. */
+  /* Limiter la longueur des lignes sur les grands écrans. */
   --container-reading: min(68ch, 39rem);
   /* Largeur maximale du contenu (§3.3). */
   --container-page: 1280px;
 
-  /* Rayons : 4 / 8 / 16 px, jamais au-delà (§3.3). */
-  --radius-xs: 4px;
-  --radius-sm: 4px;
-  --radius-md: 8px;
-  --radius-lg: 8px;
-  --radius-xl: 16px;
-  --radius-2xl: 16px;
-  --radius-3xl: 16px;
-  --radius-4xl: 16px;
+  /* Cadres à angles droits, dans les deux thèmes. */
+  --radius-xs: 0px;
+  --radius-sm: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --radius-xl: 0px;
+  --radius-2xl: 0px;
+  --radius-3xl: 0px;
+  --radius-4xl: 0px;
 
   /* Échelle d'espacement de 4 px (§3.3) : l'échelle native de Tailwind
      (0.25rem) couvre 4/8/12/16/24/32/48/64/96 via 1/2/3/4/6/8/12/16/24. */
@@ -429,22 +413,10 @@ article[data-edition="en"] .lc-en {
   h5,
   h6 {
     font-family: var(--font-display);
+    font-weight: 800;
+    letter-spacing: -0.025em;
     line-height: var(--leading-title);
     text-wrap: balance;
-  }
-
-  /* Une seule graisse de serif est chargée (600, celle de la charte). Un
-     titre qui réclame 700 ou 800 doit la recevoir telle quelle : sans cette
-     règle, le navigateur épaissit les contours lui-même (« faux gras »).
-     `style` laisse l'italique synthétique permis. */
-  h1,
-  h2,
-  h3,
-  h4,
-  h5,
-  h6,
-  .font-display {
-    font-synthesis: style;
   }
 
   /* L'en-tête est collant : sans marge de défilement, une ancre atterrit
@@ -502,34 +474,32 @@ article[data-edition="en"] .lc-en {
 
 /* Échelle typographique — un utilitaire par jeton du §3.2.
    Nommés `type-*` et non `text-*` : voir la note du §4 bis. */
-/* Une seule graisse de serif est chargée (600) : c'est celle de la charte.
-   L'approche négative est plus retenue que celle d'une grotesque — une serif
-   serrée à -0,035em perd ses empattements. */
 @utility type-display {
   font-size: var(--text-display);
   line-height: var(--leading-title);
-  letter-spacing: -0.02em;
-  font-weight: 600;
+  letter-spacing: -0.025em;
+  font-weight: 800;
 }
 
 @utility type-h1 {
   font-size: var(--text-h1);
   line-height: var(--leading-title);
-  letter-spacing: -0.015em;
-  font-weight: 600;
+  letter-spacing: -0.025em;
+  font-weight: 800;
 }
 
 @utility type-h2 {
   font-size: var(--text-h2);
   line-height: var(--leading-title);
-  letter-spacing: -0.01em;
-  font-weight: 600;
+  letter-spacing: -0.025em;
+  font-weight: 800;
 }
 
 @utility type-h3 {
   font-size: var(--text-h3);
   line-height: 1.25;
-  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-weight: 800;
 }
 
 @utility type-body {

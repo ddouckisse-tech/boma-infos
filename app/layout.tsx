@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, Source_Serif_4 } from "next/font/google";
+import { Manrope } from "next/font/google";
 import { headers } from "next/headers";
 import { PreferencesScript } from "@/components/custom/preferences-script";
 import { ServiceWorker } from "@/components/custom/service-worker";
@@ -9,50 +9,9 @@ import { EDITORIAL_ROBOTS, PUBLISHER_NAME, SITE, siteUrl } from "@/lib/site";
 import { getAdSenseRuntimeConfig } from "@/lib/ads/adsense-config";
 import "./globals.css";
 
-/**
- * Two families only (CDC §3.2): the serif of the charter for headlines, a
- * sans for everything that is read at length or operated.
- *
- * `next/font/google` downloads the woff2 files at build time and serves them
- * from this origin: no request to fonts.googleapis.com, and a size-adjusted
- * fallback that avoids layout shift.
- *
- * Only the `latin` subset is requested. `latin-ext` doubles the number of
- * preloaded font files and French needs none of it — é, à, ç, œ, « » and the
- * euro sign all live in `latin`.
- *
- * **Source Serif 4** is the face of the charter: the « BOMA » of the logo and
- * the quotation set in white on navy. It is loaded as ONE static weight, 600
- * — the weight measured on the charter, a 22 Ko file, half of the variable
- * grotesque it replaces (45 Ko). Measured: asking for two weights makes
- * Google Fonts answer with the variable file instead (51 Ko), so every
- * headline is set in that one weight. Inter stays variable: one file covers
- * every weight of the interface.
- *
- * The charter's emphasis — bold italic, in gold — is a third file. It is
- * declared with `preload: false`: the browser only fetches it on a page that
- * actually sets text in it (`.boma-em`, the pull quote of an article), and
- * `scripts/check-budget.ts` charges that page for it. Preloading it
- * everywhere would spend 21 Ko of the §5.4 budget on pages that never use it.
- */
-const sourceSerif = Source_Serif_4({
-  variable: "--font-source-serif",
-  subsets: ["latin"],
-  weight: "600",
-  display: "swap",
-});
-
-const sourceSerifItalic = Source_Serif_4({
-  variable: "--font-source-serif-italic",
-  subsets: ["latin"],
-  weight: "700",
-  style: "italic",
-  display: "swap",
-  preload: false,
-});
-
-const inter = Inter({
-  variable: "--font-inter",
+// Une seule fonte variable, hébergée par le site pour les deux thèmes.
+const manrope = Manrope({
+  variable: "--font-manrope",
   subsets: ["latin"],
   display: "swap",
 });
@@ -141,7 +100,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
     <html
       lang="fr-GA"
       suppressHydrationWarning
-      className={`${sourceSerif.variable} ${sourceSerifItalic.variable} ${inter.variable} h-full`}
+      className={`${manrope.variable} h-full`}
     >
       <head>
         <PreferencesScript nonce={nonce} />
