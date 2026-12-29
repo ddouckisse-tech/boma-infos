@@ -11,6 +11,7 @@
   grid-template-columns: auto minmax(0, 1fr) 44px;
   align-items: center;
   min-height: 44px;
+  white-space: nowrap;
 }
 .flash-ticker__bar strong {
   display: inline-flex;
@@ -21,7 +22,7 @@
   border-right: 1px solid currentColor;
   text-transform: uppercase;
   letter-spacing: 0.025em;
-  font-size: 0.82rem;
+  font-size: 1rem;
   white-space: nowrap;
   font-weight: 850;
 }
@@ -54,11 +55,14 @@
   flex: none;
   align-items: center;
   width: max-content;
+  min-width: 100%;
+  justify-content: space-around;
   white-space: nowrap;
   animation: flash-flow var(--flash-duration, 42s) linear infinite;
 }
 .flash-ticker__viewport li {
   display: flex;
+  flex: none;
   align-items: center;
 }
 .flash-ticker__viewport li::after {
@@ -68,7 +72,7 @@
   width: 0.38rem;
   height: 0.38rem;
   flex: none;
-  margin: 0 1.25rem;
+  margin: 0 1rem;
 }
 .flash-ticker__viewport a {
   color: inherit;
@@ -80,16 +84,19 @@
     transform: translateX(-100%);
   }
 }
-@media (hover: hover) {
-  .flash-ticker__viewport:hover ul {
-    animation-play-state: paused;
-  }
+.flash-ticker[data-paused="true"] .flash-ticker__viewport ul,
+.flash-ticker__viewport:has(a:hover) ul {
+  animation-play-state: paused;
 }
-.flash-ticker__viewport[data-fits="true"] ul {
+/* Les liens restent accessibles au clavier, sur la même ligne. */
+.flash-ticker__viewport:has(a:focus-visible) {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.flash-ticker__viewport:has(a:focus-visible) ul {
   animation: none;
 }
-.flash-ticker__viewport[data-fits="true"] ul[aria-hidden],
-.flash-ticker__viewport[data-fits="true"] li:last-child::after {
+.flash-ticker__viewport:has(a:focus-visible) ul[aria-hidden] {
   display: none;
 }
 @media (max-width: 600px) {
@@ -106,51 +113,18 @@
     font-size: 0.875rem;
   }
 }
-.flash-ticker[data-open="true"] .flash-ticker__bar strong {
-  border: 0;
-}
-.flash-ticker[data-open="true"] .flash-ticker__viewport {
-  grid-column: 1 / -1;
-  grid-row: 2;
-  padding: 0 0.7rem 0.75rem 0;
-}
-.flash-ticker[data-open="true"] ul {
-  display: grid;
-  gap: 0.65rem;
-  flex: 1;
-  min-width: 0;
-  width: 100%;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  animation: none;
-}
-.flash-ticker[data-open="true"] li::after,
-.flash-ticker[data-open="true"] ul[aria-hidden] {
-  display: none;
-}
-@media (prefers-reduced-motion: reduce), print {
-  .flash-ticker__bar strong {
-    border: 0;
-    min-height: 44px;
+/* Ne modifier que le déroulé du fil. Conserver la commande Pause et
+   ralentir la lecture si le système demande moins de mouvement. */
+@media (prefers-reduced-motion: reduce) {
+  @layer base {
+    .flash-ticker__viewport ul {
+      animation-duration: calc(var(--flash-duration, 42s) * 1.25) !important;
+      animation-iteration-count: infinite !important;
+    }
   }
-  .flash-ticker__viewport {
-    grid-column: 1 / -1;
-    grid-row: 2;
-    padding: 0 0.7rem 0.75rem 0;
-  }
-  .flash-ticker__viewport ul {
-    animation: none;
-    display: grid;
-    gap: 0.65rem;
-    flex: 1;
-    min-width: 0;
-    width: 100%;
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-  .flash-ticker__viewport li::after,
-  .flash-ticker__viewport ul[aria-hidden],
-  .flash-ticker__bar button {
+}
+@media print {
+  .flash-ticker {
     display: none;
   }
 }

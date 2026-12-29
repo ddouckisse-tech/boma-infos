@@ -10,19 +10,19 @@ import { PartnerTag } from "@/components/custom/partner-tag";
 import { ResponsiveImage } from "@/components/custom/responsive-image";
 import { formatDate, formatReadingTime, isoDate } from "@/lib/format";
 import { localeDate } from "@/lib/i18n";
-import { coverFor } from "@/lib/media";
+import { coverFor, SIZES } from "@/lib/media";
 import { cn } from "@/lib/utils";
 import type { ArticleSummary } from "@/convex/model/content";
 
 export function FeaturedHero({
   article,
-  stacked = false,
+  layout = "split",
   showCategory = true,
   priority = true,
   headingLevel = 2,
 }: {
   article: ArticleSummary;
-  stacked?: boolean;
+  layout?: "split" | "front" | "full";
   showCategory?: boolean;
   priority?: boolean;
   headingLevel?: 2 | 3;
@@ -34,7 +34,7 @@ export function FeaturedHero({
     <article
       className={cn(
         "news-feature relative",
-        media && !priority && !stacked && "news-feature--split"
+        media && !priority && layout === "split" && "news-feature--split"
       )}
     >
       {priority && (
@@ -50,9 +50,11 @@ export function FeaturedHero({
           media={media}
           alt=""
           sizes={
-            stacked
-              ? "(min-width: 1280px) 832px, (min-width: 1024px) 66vw, calc(100vw - 32px)"
-              : "(min-width: 1280px) 686px, (min-width: 768px) 55vw, calc(100vw - 32px)"
+            layout === "front"
+              ? SIZES.frontLead
+              : layout === "full"
+                ? SIZES.articleHero
+                : SIZES.splitLead
           }
           editorial
           natural
