@@ -397,10 +397,8 @@ body:has(.reader-dock [href="/fil"][aria-current]) .front-tab[href="/fil"] {
   object-fit: cover;
 }
 .news-front .news-feature__copy {
-  margin-inline: 1.25rem;
-  padding: 0.25rem 1.25rem 0.15rem;
-  background: rgb(0 0 0 / 54%);
-  text-shadow: 0 1px 3px rgb(0 0 0 / 55%);
+  padding: 0.25rem 2.5rem 0.15rem;
+  background: rgb(0 0 0 / 50%);
 }
 /* Conserver la cible tactile de la rubrique en resserrant le titre. */
 .news-front .news-feature__copy > div:first-child {
@@ -468,7 +466,6 @@ body:has(.reader-dock [href="/fil"][aria-current]) .front-tab[href="/fil"] {
 .front-actions button {
   background: #101c31ad;
   color: #fff;
-  border: 1px solid #ffffff69;
 }
 .story-save button[aria-pressed="true"] {
   background: #f6cb4a;
@@ -499,7 +496,6 @@ body:has(.reader-dock [href="/fil"][aria-current]) .front-tab[href="/fil"] {
   width: 0.55rem;
   border-radius: 100%;
   background: #079669;
-  box-shadow: 0 0 0 4px #07966922;
   margin-left: 4px;
 }
 .news-latest__title svg {
@@ -598,7 +594,6 @@ html.dark .brief-section {
     background: var(--card);
     border-top: 1px solid var(--border);
     padding: 0.25rem 0 calc(0.25rem + env(safe-area-inset-bottom));
-    box-shadow: 0 -4px 20px #0001;
   }
   .reader-dock :is(a, button) {
     display: flex;
@@ -637,9 +632,8 @@ html.dark .brief-section {
     gap: 1.3rem;
   }
   .news-front .news-feature__copy {
-    margin-left: max(0.625rem, env(safe-area-inset-left));
-    margin-right: max(0.625rem, env(safe-area-inset-right));
-    padding: 0.25rem 0.625rem 0;
+    padding: 0.25rem max(1.25rem, env(safe-area-inset-right)) 0
+      max(1.25rem, env(safe-area-inset-left));
   }
   .news-front .news-feature__copy > div:first-child {
     margin-bottom: -0.625rem;
@@ -694,4 +688,111 @@ html.dark .brief-section {
   background-color: currentColor;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='black' fill='none' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M12 6v6l4 2'/%3E%3C/svg%3E")
     center/contain no-repeat;
+}
+
+/* Surfaces du journal et des espaces privés. La couleur se transmet à travers
+   les conteneurs transparents. Les requêtes comparent le fond du parent à
+   celui du composant, y compris si deux couleurs du thème sont identiques. */
+body,
+.journal-main,
+.bg-background {
+  --boma-surface: var(--background);
+}
+.journal-masthead {
+  --boma-surface: #101c31;
+}
+.journal-footer,
+.bg-surface-subtle {
+  --boma-surface: var(--surface-subtle);
+}
+.bg-surface-muted {
+  --boma-surface: var(--surface-muted);
+}
+.bg-card,
+.reader-dock {
+  --boma-surface: var(--card);
+}
+.bg-popover,
+dialog:is(.lc-drawer, .lc-panel, .lc-auth) {
+  --boma-surface: var(--popover);
+}
+.bg-primary {
+  --boma-surface: var(--primary);
+}
+.bg-accent-surface {
+  --boma-surface: var(--accent-surface);
+}
+
+/* Garder la géométrie des boutons et les repères de saisie et de sélection. */
+:is(.border, [data-slot="card"]):not(
+  input,
+  textarea,
+  select,
+  .border-input,
+  .border-dashed,
+  .border-l-2,
+  [aria-invalid="true"],
+  [aria-selected="true"],
+  :focus-visible
+) {
+  @container style(--boma-surface) and (not style(--boma-surface: var(--card))) {
+    &.bg-card {
+      border-color: transparent;
+      --tw-ring-color: transparent;
+    }
+  }
+  @container style(--boma-surface) and (not style(--boma-surface: var(--background))) {
+    &.bg-background {
+      border-color: transparent;
+    }
+  }
+  @container style(--boma-surface) and (not style(--boma-surface: var(--surface-muted))) {
+    &.bg-surface-muted,
+    &:is(button, a).hover\:bg-surface-muted:hover {
+      border-color: transparent;
+    }
+  }
+  @container style(--boma-surface) and (not style(--boma-surface: var(--surface-subtle))) {
+    &.bg-surface-subtle {
+      border-color: transparent;
+    }
+  }
+  @container style(--boma-surface) and (not style(--boma-surface: var(--popover))) {
+    &.bg-popover {
+      border-color: transparent;
+    }
+  }
+  &:is(
+    .bg-primary,
+    .bg-accent-surface,
+    .bg-warning-token\/10,
+    .bg-success-token\/10,
+    .bg-info-token\/10,
+    .bg-destructive\/10
+  ) {
+    border-color: transparent;
+  }
+}
+
+/* Aplats sans ombre décorative. Les anneaux de focus restent disponibles. */
+:is(
+  .shadow-floating,
+  .shadow-xs,
+  [data-slot="tabs-trigger"],
+  [data-slot="dropdown-menu-content"],
+  [data-slot="dropdown-menu-sub-content"],
+  [data-slot="select-content"]
+):not(:focus-visible) {
+  --tw-shadow: 0 0 #0000;
+}
+.shadow-floating:not(:focus-visible),
+:is([data-slot="sheet-content"], [data-slot="dialog-content"]):not(
+  :focus-visible
+) {
+  box-shadow: none;
+}
+/* Le voile derrière la fenêtre la détache déjà de la page. */
+dialog:is(.lc-drawer, .lc-panel, .lc-auth),
+[data-slot="sheet-content"] {
+  border: 0;
 }
