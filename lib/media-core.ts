@@ -83,8 +83,15 @@ export function fallbackVariant(
  * guessing (see `scripts/check-budget.ts`).
  */
 export const SIZES = {
-  /** Lead image in the article header, within the editorial frame. */
-  articleHero: "(min-width: 1120px) 1056px, calc(100vw - 32px)",
+  /** Desktop journal: two thirds of the viewport plus a third of 1216px. */
+  articleHero:
+    "(min-width: 1280px) calc(66.67vw + 405px), (min-width: 1024px) calc(100vw - 21px), calc(100vw - 32px)",
+  /** Two thirds of the front grid after the gap. */
+  frontLead:
+    "(min-width: 1280px) calc(44.45vw + 244px), (min-width: 1024px) 66vw, calc(100vw - 32px)",
+  /** Image alongside the headline in a section or special report. */
+  splitLead:
+    "(min-width: 1280px) calc(37vw + 204px), (min-width: 768px) 55vw, calc(100vw - 32px)",
   /** Three-per-row card grid. */
   card: "auto, (min-width: 1024px) 420px, (min-width: 640px) 48vw, 96vw",
   /** Thumbnails beside short headlines. */

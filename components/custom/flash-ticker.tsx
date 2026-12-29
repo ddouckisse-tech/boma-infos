@@ -9,22 +9,22 @@ type Title = { message: string; href: string };
 
 export function FlashTicker({ items }: { items: readonly Title[] }) {
   const { locale } = usePreferences();
-  const [expanded, setExpanded] = useState(false);
+  const [paused, setPaused] = useState(false);
   const windowRef = useRef<HTMLDivElement>(null);
   const en = locale === "en";
   const label = en ? "News flash" : "Flash info";
-  const action = expanded
+  const action = paused
     ? en
       ? "Resume scrolling"
       : "Reprendre le défilement"
     : en
-      ? "Pause and read all headlines"
-      : "Pause et lecture de tous les flashs";
+      ? "Pause scrolling"
+      : "Mettre le défilement en pause";
 
   useEffect(() => {
     const viewport = windowRef.current;
     const list = viewport?.querySelector("ul");
-    if (!viewport || !list || expanded) return;
+    if (!viewport || !list || !items.length) return;
     const measure = () => {
       // One full copy per cycle, at a constant reading speed even as the list grows.
       const width = list.getBoundingClientRect().width;
@@ -32,7 +32,6 @@ export function FlashTicker({ items }: { items: readonly Title[] }) {
         "--flash-duration",
         Math.max(8, width / 42) + "s"
       );
-      viewport.dataset.fits = String(width <= viewport.clientWidth);
     };
     measure();
     if (typeof ResizeObserver === "undefined") return;
@@ -40,12 +39,12 @@ export function FlashTicker({ items }: { items: readonly Title[] }) {
     observer.observe(viewport);
     observer.observe(list);
     return () => observer.disconnect();
-  }, [expanded, items.length]);
+  }, [items.length]);
 
   if (!items.length) return null;
-  const Icon = expanded ? Play : Pause;
+  const Icon = paused ? Play : Pause;
   return (
-    <aside className="flash-ticker" aria-label={label} data-open={expanded}>
+    <aside className="flash-ticker" aria-label={label} data-paused={paused}>
       <div className="flash-ticker__bar mx-auto max-w-page page-gutter">
         <strong>
           <Zap size={16} aria-hidden="true" fill="currentColor" />
@@ -53,7 +52,7 @@ export function FlashTicker({ items }: { items: readonly Title[] }) {
         </strong>
         <button
           type="button"
-          onClick={() => setExpanded(!expanded)}
+          onClick={() => setPaused((value) => !value)}
           aria-label={action}
           title={action}
         >
@@ -65,14 +64,7 @@ export function FlashTicker({ items }: { items: readonly Title[] }) {
               {items.map(({ message, href }, i) => (
                 <li key={i} lang="fr">
                   {href ? (
-                    <a
-                      href={href}
-                      tabIndex={copy ? -1 : undefined}
-                      onFocus={(e) => {
-                        if (e.currentTarget.matches(":focus-visible"))
-                          setExpanded(true);
-                      }}
-                    >
+                    <a href={href} tabIndex={copy ? -1 : undefined}>
                       {message}
                     </a>
                   ) : (

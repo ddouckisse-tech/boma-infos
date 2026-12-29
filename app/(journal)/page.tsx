@@ -113,7 +113,7 @@ export default async function HomePage() {
           >
             <FeaturedHero
               article={lead}
-              stacked={recent.length > 0}
+              layout={recent.length > 0 ? "front" : "full"}
               headingLevel={3}
             />
             {recent.length > 0 && (
