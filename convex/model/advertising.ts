@@ -58,10 +58,13 @@ const MAX_WIDTH = { square: 640, banner: 1280 };
 const KEY = /^[a-z0-9][a-z0-9-]{2,79}$/;
 const UNSAFE_TEXT = /[<>\u0000-\u001f\u007f]/;
 
+/** Only user-actionable validation failures may be shown by the editor. */
+export class CampaignValidationError extends Error {}
+
 function cleanText(value: string, label: string, max: number): string {
   const cleaned = value.trim();
   if (!cleaned || cleaned.length > max || UNSAFE_TEXT.test(cleaned)) {
-    throw new Error(
+    throw new CampaignValidationError(
       `${label} : texte obligatoire, sans HTML, limité à ${max} caractères.`
     );
   }
@@ -109,27 +112,31 @@ export function validateCampaign(input: CampaignInput): CampaignInput {
   const mediaKey = input.mediaKey.trim();
   const mobileMediaKey = input.mobileMediaKey?.trim() || undefined;
   const href = input.href.trim();
-  if (!KEY.test(mediaKey)) throw new Error("Clé de média invalide.");
+  if (!KEY.test(mediaKey))
+    throw new CampaignValidationError("Clé de média invalide.");
   if (mobileMediaKey !== undefined && !KEY.test(mobileMediaKey))
-    throw new Error("Clé de média mobile invalide.");
+    throw new CampaignValidationError("Clé de média mobile invalide.");
   if (!isSafeAdHref(href))
-    throw new Error(
+    throw new CampaignValidationError(
       "Lien invalide : utilisez un chemin local ou une URL HTTPS sans identifiants."
     );
   if (!["paid", "house"].includes(input.kind))
-    throw new Error("Nature de campagne invalide.");
+    throw new CampaignValidationError("Nature de campagne invalide.");
   if (!["square", "banner"].includes(input.format))
-    throw new Error("Format publicitaire invalide.");
+    throw new CampaignValidationError("Format publicitaire invalide.");
   const device = input.device ?? "all";
-  if (!AD_DEVICES.includes(device)) throw new Error("Appareil cible invalide.");
+  if (!AD_DEVICES.includes(device))
+    throw new CampaignValidationError("Appareil cible invalide.");
   if (typeof input.enabled !== "boolean")
-    throw new Error("Activation invalide.");
+    throw new CampaignValidationError("Activation invalide.");
   if (
     !Number.isInteger(input.priority) ||
     input.priority < 0 ||
     input.priority > 100
   ) {
-    throw new Error("La priorité doit être un entier entre 0 et 100.");
+    throw new CampaignValidationError(
+      "La priorité doit être un entier entre 0 et 100."
+    );
   }
   if (
     input.placements.length === 0 ||
@@ -137,14 +144,16 @@ export function validateCampaign(input: CampaignInput): CampaignInput {
     new Set(input.placements).size !== input.placements.length ||
     input.placements.some((placement) => !AD_PLACEMENTS.includes(placement))
   )
-    throw new Error("Choisissez entre un et sept emplacements distincts.");
+    throw new CampaignValidationError(
+      "Choisissez entre un et sept emplacements distincts."
+    );
   if (
     input.format === "square" &&
     input.placements.some(
       (placement) => !["article", "popup", "floating"].includes(placement)
     )
   ) {
-    throw new Error(
+    throw new CampaignValidationError(
       "Le format carré est réservé à la colonne article, aux pop-up et aux blocs flottants."
     );
   }
@@ -154,7 +163,7 @@ export function validateCampaign(input: CampaignInput): CampaignInput {
       ["popup", "floating"].includes(placement)
     )
   ) {
-    throw new Error(
+    throw new CampaignValidationError(
       "Les pop-up et les blocs flottants accueillent un format carré."
     );
   }
@@ -163,7 +172,7 @@ export function validateCampaign(input: CampaignInput): CampaignInput {
       date !== undefined &&
       (!Number.isSafeInteger(date) || date < 0 || date > 8_640_000_000_000_000)
     ) {
-      throw new Error("Date de diffusion invalide.");
+      throw new CampaignValidationError("Date de diffusion invalide.");
     }
   }
   if (
@@ -171,7 +180,9 @@ export function validateCampaign(input: CampaignInput): CampaignInput {
     input.endsAt !== undefined &&
     input.endsAt <= input.startsAt
   ) {
-    throw new Error("La fin de diffusion doit suivre la date de début.");
+    throw new CampaignValidationError(
+      "La fin de diffusion doit suivre la date de début."
+    );
   }
   return {
     ...input,
@@ -217,6 +228,26 @@ function validVariant(variant: MediaVariant): boolean {
   );
 }
 
+/** Common to drafts and delivery, independent of placement limits. */
+export function validateAdAsset(asset: MediaAsset): string {
+  const alt = cleanText(asset.alt, "Texte alternatif", 500);
+  if (
+    !KEY.test(asset.id) ||
+    !Number.isInteger(asset.width) ||
+    asset.width <= 0 ||
+    !Number.isInteger(asset.height) ||
+    asset.height <= 0 ||
+    !/^#[0-9a-f]{6}$/i.test(asset.color) ||
+    asset.avif.some((variant) => !validVariant(variant)) ||
+    asset.webp.some((variant) => !validVariant(variant))
+  )
+    throw new CampaignValidationError(
+      "Métadonnées du média publicitaire invalides."
+    );
+
+  return alt;
+}
+
 /** Only these renditions reach the browser, so no srcset can exceed its budget. */
 export function constrainAdMedia(
   asset: MediaAsset,
@@ -229,18 +260,7 @@ export function constrainAdMedia(
   )
     ? AD_ARTICLE_IMAGE_BUDGET
     : AD_IMAGE_BUDGET[format];
-  const alt = cleanText(asset.alt, "Texte alternatif", 500);
-  if (
-    !KEY.test(asset.id) ||
-    !Number.isInteger(asset.width) ||
-    asset.width <= 0 ||
-    !Number.isInteger(asset.height) ||
-    asset.height <= 0 ||
-    !/^#[0-9a-f]{6}$/i.test(asset.color) ||
-    asset.avif.some((variant) => !validVariant(variant)) ||
-    asset.webp.some((variant) => !validVariant(variant))
-  )
-    throw new Error("Métadonnées du média publicitaire invalides.");
+  const alt = validateAdAsset(asset);
 
   const eligible = (variants: readonly MediaVariant[]) =>
     variants
@@ -251,8 +271,8 @@ export function constrainAdMedia(
   const webp = eligible(asset.webp);
   const avif = eligible(asset.avif);
   if (!webp.some((variant) => variant.w >= MIN_WIDTH[format])) {
-    throw new Error(
-      `Le média nécessite une version d'au moins ${MIN_WIDTH[format]} px et de ${maxBytes / 1024} Kio maximum.`
+    throw new CampaignValidationError(
+      `Pour activer la campagne, choisissez une image de ${MIN_WIDTH[format]} à ${MAX_WIDTH[format]} px de large et de ${maxBytes / 1024} Kio maximum.`
     );
   }
   const urls = asset.urls
@@ -264,7 +284,9 @@ export function constrainAdMedia(
       )
     : undefined;
   if (urls && Object.values(urls).some((url) => !url || !isSafeAdHref(url))) {
-    throw new Error("Version du média publicitaire indisponible.");
+    throw new CampaignValidationError(
+      "Version du média publicitaire indisponible."
+    );
   }
   return { ...asset, alt, webp, avif, ...(urls ? { urls } : {}) };
 }

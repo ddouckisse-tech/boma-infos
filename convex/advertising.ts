@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import {
@@ -19,6 +19,9 @@ import {
   adKind,
   adPlacement,
   campaignFields,
+  CampaignValidationError,
+  validateAdAsset,
+  type CampaignInput,
   constrainAdMedia,
   selectActiveCampaigns,
   validateCampaign,
@@ -72,18 +75,15 @@ const creativeShape = v.object({
 });
 
 /** No third-party image URL input: use the manifest or this project's storage. */
-async function campaignMedia(
-  ctx: QueryCtx,
-  key: string,
-  format: AdFormat,
-  placements: readonly AdPlacement[]
-): Promise<MediaAsset> {
+async function readAdAsset(ctx: QueryCtx, key: string): Promise<MediaAsset> {
   const row = await ctx.db
     .query("media")
     .withIndex("by_key", (q) => q.eq("key", key))
     .unique();
   if (!row)
-    throw new Error("Le média choisi n'existe plus dans la médiathèque.");
+    throw new CampaignValidationError(
+      "Le média choisi n'existe plus dans la médiathèque."
+    );
   const metadata = {
     alt: row.alt,
     caption: row.caption,
@@ -94,25 +94,31 @@ async function campaignMedia(
   if (!row.storage?.length) {
     const asset = MEDIA[key] ?? AD_DEMO_MEDIA[key];
     if (!asset)
-      throw new Error("Ce média ne dispose d'aucun fichier disponible.");
-    return constrainAdMedia({ ...asset, ...metadata }, format, placements);
+      throw new CampaignValidationError(
+        "Ce média ne dispose d'aucun fichier disponible."
+      );
+    return { ...asset, ...metadata };
   }
   if (
     row.storage.length > 10 ||
     new Set(row.storage.map((variant) => variant.w)).size !== row.storage.length
   ) {
-    throw new Error("Versions du média publicitaire invalides.");
+    throw new CampaignValidationError(
+      "Versions du média publicitaire invalides."
+    );
   }
   const renditions = await resolveRenditions(ctx, row);
   if (!renditions?.length)
-    throw new Error("Les fichiers de ce média sont indisponibles.");
+    throw new CampaignValidationError(
+      "Les fichiers de ce média sont indisponibles."
+    );
   // Upload byte counts are supplied by the browser. Verify the real stored
   // sizes and MIME type before using them for a public performance budget.
   const files = await Promise.all(
     row.storage.map(async (variant) => {
       const file = await ctx.db.system.get(variant.storageId);
       if (!file || file.contentType !== `image/${variant.format}`)
-        throw new Error("Fichier publicitaire indisponible.");
+        throw new CampaignValidationError("Fichier publicitaire indisponible.");
       return { w: variant.w, bytes: file.size };
     })
   );
@@ -133,7 +139,42 @@ async function campaignMedia(
       renditions.map((variant) => [`webp-${variant.w}`, variant.url])
     ),
   };
-  return constrainAdMedia(asset, format, placements);
+  return asset;
+}
+
+async function campaignMedia(
+  ctx: QueryCtx,
+  key: string,
+  format: AdFormat,
+  placements: readonly AdPlacement[]
+): Promise<MediaAsset> {
+  return constrainAdMedia(await readAdAsset(ctx, key), format, placements);
+}
+
+async function validateForSave(ctx: QueryCtx, args: CampaignInput) {
+  let poster = "";
+  try {
+    const input = validateCampaign(args);
+    for (const [key, label] of [
+      [input.mediaKey, "Affiche principale"],
+      [input.mobileMediaKey, "Affiche smartphone"],
+    ] as const) {
+      if (!key) continue;
+      poster = label;
+      // A paused campaign keeps the original reference. Never relax the
+      // delivery checks in campaignMedia, including when resuming a draft.
+      if (input.enabled)
+        await campaignMedia(ctx, key, input.format, input.placements);
+      else validateAdAsset(await readAdAsset(ctx, key));
+    }
+    return input;
+  } catch (error) {
+    if (!(error instanceof CampaignValidationError)) throw error;
+    throw new ConvexError({
+      code: "AD_VALIDATION",
+      message: poster ? `${poster} · ${error.message}` : error.message,
+    });
+  }
 }
 
 /** Schedule one boundary at a time; stale jobs cannot overwrite an admin edit. */
@@ -192,17 +233,9 @@ export const save = mutation({
   returns: v.id("adCampaigns"),
   handler: async (ctx, { id, ...args }) => {
     const viewer = await requirePermission(ctx, PERMISSIONS.settingsManage);
-    const input = validateCampaign(args);
     const existing = id ? await ctx.db.get(id) : null;
     if (id && !existing) throw accessError("FORBIDDEN");
-    await campaignMedia(ctx, input.mediaKey, input.format, input.placements);
-    if (input.mobileMediaKey)
-      await campaignMedia(
-        ctx,
-        input.mobileMediaKey,
-        input.format,
-        input.placements
-      );
+    const input = await validateForSave(ctx, args);
     const payload = {
       ...input,
       ...(existing?.demoKey !== undefined ? { demoKey: existing.demoKey } : {}),
@@ -237,22 +270,7 @@ export const setEnabled = mutation({
     const viewer = await requirePermission(ctx, PERMISSIONS.settingsManage);
     const row = await ctx.db.get(id);
     if (!row) throw accessError("FORBIDDEN");
-    if (enabled) {
-      const campaign = validateCampaign(row);
-      await campaignMedia(
-        ctx,
-        campaign.mediaKey,
-        campaign.format,
-        campaign.placements
-      );
-      if (campaign.mobileMediaKey)
-        await campaignMedia(
-          ctx,
-          campaign.mobileMediaKey,
-          campaign.format,
-          campaign.placements
-        );
-    }
+    if (enabled) await validateForSave(ctx, { ...row, enabled: true });
     const payload = { enabled, updatedAt: Date.now(), updatedBy: viewer.name };
     await ctx.db.patch(id, payload);
     await scheduleBoundary(ctx, { ...row, ...payload });

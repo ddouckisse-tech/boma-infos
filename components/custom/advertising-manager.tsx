@@ -29,6 +29,28 @@ import { mediaUrl } from "@/lib/media-core";
 import { formatDateTime, humanError } from "@/lib/private";
 import { cn } from "@/lib/utils";
 
+export function campaignErrorMessage(error: unknown): string {
+  if (typeof error === "object" && error !== null && "data" in error) {
+    const data = error.data;
+    if (
+      data &&
+      typeof data === "object" &&
+      "code" in data &&
+      data.code === "AD_VALIDATION" &&
+      "message" in data &&
+      typeof data.message === "string"
+    )
+      return data.message;
+  }
+  const message = humanError(error);
+  if (!/\[CONVEX|Server Error|Called by client/i.test(message)) return message;
+  const ref = /\[Request ID: ([a-f0-9]+)\]/i.exec(message)?.[1];
+  return (
+    "La modification a échoué. Réessayez dans un instant." +
+    (ref ? ` Référence ${ref}.` : "")
+  );
+}
+
 type Campaign = FunctionReturnType<typeof api.advertising.list>[number];
 type CampaignDevice = "all" | "desktop" | "mobile";
 type StatusFilter = "all" | "active" | "scheduled" | "paused" | "ended";
@@ -403,7 +425,7 @@ export function AdvertisingManager() {
           : "Campagne activée selon son calendrier."
       );
     } catch (error) {
-      toast.error(humanError(error));
+      toast.error(campaignErrorMessage(error));
     } finally {
       setBusyId(null);
     }
@@ -752,7 +774,7 @@ function CampaignForm({
         campaign
       );
     } catch (cause) {
-      setError(humanError(cause));
+      setError(campaignErrorMessage(cause));
       return;
     }
     setSaving(true);
@@ -762,7 +784,7 @@ function CampaignForm({
       toast.success(campaign ? "Campagne enregistrée." : "Campagne créée.");
       onSaved();
     } catch (cause) {
-      setError(humanError(cause));
+      setError(campaignErrorMessage(cause));
     } finally {
       setSaving(false);
       onSavingChange(false);
@@ -974,7 +996,7 @@ function CampaignForm({
             { value: "false", label: "En pause" },
             { value: "true", label: "Active selon son calendrier" },
           ]}
-          hint="La pause conserve l’affiche et tous les réglages pour une reprise ultérieure."
+          hint="En pause, la campagne est enregistrée sans diffusion. La largeur et le poids des affiches seront vérifiés à l’activation."
         />
         {error && (
           <p role="alert" className="type-small text-destructive sm:col-span-2">

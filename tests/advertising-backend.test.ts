@@ -669,3 +669,72 @@ test("responsive upgrading preserves custom posters, missing demos and real camp
   assert.deepEqual(await fake.db.get(realId), realBefore);
   assert.deepEqual(fake.all("media"), mediaBefore);
 });
+
+test("mobile form saves oversized posters in pause, then validates both before delivery", async () => {
+  const fake = createFakeDb();
+  const ctx = signedIn(fake);
+  const primary = DEMO_ADS[0].mediaKey;
+  seedAsset(fake, primary);
+  const key = "affiche-mobile-importee";
+  const storageId = "storage:poster";
+  const bytes = 105_000;
+  fake.files.set(storageId, { size: bytes, contentType: "image/webp" });
+  const [mediaId] = fake.seed("media", [
+    {
+      key,
+      alt: "Affiche de la campagne",
+      width: 640,
+      height: 360,
+      caption: "",
+      credit: "",
+      license: "",
+      source: "",
+      color: "#123456",
+      storage: [{ format: "webp", w: 640, h: 360, bytes, storageId }],
+    },
+  ]);
+  const draft = input({
+    mediaKey: key,
+    enabled: false,
+    priority: 50,
+    startsAt: Date.parse("2026-12-29T20:02:00.000+01:00"),
+    endsAt: Date.parse("2027-01-15T20:02:00.000+01:00"),
+    placements: ["home-primary"],
+  });
+  const id = await writeCampaign(ctx, draft);
+  assert.equal((await fake.db.get(id))?.startsAt, draft.startsAt);
+  assert.equal((await fake.db.get(id))?.endsAt, draft.endsAt);
+  assert.deepEqual(await readFeed(ctx, {}), []);
+  assert.equal(fake.scheduled.length, 0);
+  await assert.rejects(
+    enable(ctx, { id, enabled: true }),
+    /principale.*55 Kio/
+  );
+  const edit = { ...draft, id, mediaKey: primary, mobileMediaKey: key };
+  await writeCampaign(ctx, edit);
+  await assert.rejects(
+    writeCampaign(ctx, { ...edit, enabled: true }),
+    /smartphone.*55 Kio/
+  );
+  await assert.rejects(
+    enable(ctx, { id, enabled: true }),
+    /smartphone.*55 Kio/
+  );
+  assert.equal(fake.all("adCampaigns").length, 1);
+  assert.equal((await fake.db.get(id))?.enabled, false);
+  await assert.rejects(
+    writeCampaign(ctx, { ...edit, href: "javascript:alert(1)" }),
+    /Lien invalide/
+  );
+  await assert.rejects(
+    writeCampaign(ctx, { ...edit, mediaKey: "missing-media" }),
+    /existe plus/
+  );
+  await fake.db.patch(mediaId, { alt: " " });
+  await assert.rejects(writeCampaign(ctx, edit), /alternatif/);
+  await fake.db.patch(mediaId, { alt: "Affiche" });
+  await fake.storage.delete(storageId);
+  await assert.rejects(writeCampaign(ctx, edit), /indisponible/);
+  await writeCampaign(ctx, { ...input(), id });
+  assert.equal((await readFeed(ctx, {}))[0]?.id, id);
+});

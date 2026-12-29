@@ -3,6 +3,7 @@ import { test } from "node:test";
 import type { Id } from "../convex/_generated/dataModel";
 import {
   buildCampaignSubmission,
+  campaignErrorMessage,
   localDateInput,
 } from "../components/custom/advertising-manager";
 
@@ -209,4 +210,27 @@ test("invalid schedules, priorities and missing placements stop before the save 
   ]) {
     assert.throws(() => buildCampaignSubmission({ ...form, ...patch }, null));
   }
+});
+
+test("the mobile editor handles production validation, session and redacted errors", () => {
+  const raw =
+    "[CONVEX M(advertising:save)] [Request ID: 0123abcd] Server Error Called by client";
+  const message = "Affiche smartphone · Texte alternatif obligatoire.";
+  assert.equal(
+    campaignErrorMessage(
+      Object.assign(new Error(raw), {
+        data: { code: "AD_VALIDATION", message },
+      })
+    ),
+    message
+  );
+  assert.match(
+    campaignErrorMessage(
+      Object.assign(new Error(raw), { data: "UNAUTHENTICATED" })
+    ),
+    /Reconnectez-vous/
+  );
+  const fallback = campaignErrorMessage(new Error(raw));
+  assert.doesNotMatch(fallback, /CONVEX|Server Error|Called by client/);
+  assert.match(fallback, /0123abcd/);
 });
