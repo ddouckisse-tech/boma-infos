@@ -6,17 +6,15 @@ import { ArticleCard } from "@/components/custom/article-card";
 import { AuthorMonogram } from "@/components/custom/author-byline";
 import { Container } from "@/components/custom/container";
 import { EmptyState } from "@/components/custom/empty-state";
-import { EditorialText, LocalizedText } from "@/components/custom/localized-text";
+import {
+  EditorialText,
+  LocalizedText,
+} from "@/components/custom/localized-text";
 import { Section } from "@/components/custom/section";
 import { BreadcrumbStructuredData } from "@/components/custom/structured-data";
 import { isDemoArticle, isDemoAuthor } from "@/lib/content/demo";
 import { getAuthor, getAuthors } from "@/lib/content/server";
-import {
-  absoluteUrl,
-  DEMO_CONTENT_NOTICE,
-  SEARCH_INDEXABLE,
-  SITE,
-} from "@/lib/site";
+import { absoluteUrl, SEARCH_INDEXABLE, SITE } from "@/lib/site";
 
 // Littéral et non `REVALIDATE_SECONDS` : Next analyse statiquement les
 // exports de configuration de segment et n'en résout pas les identifiants
@@ -149,24 +147,17 @@ export default async function AuthorPage({
             />
             <div className="min-w-0 flex-1">
               <p className="type-small font-semibold tracking-wide text-accent uppercase">
-                <EditorialText fr={author.role} en={author.englishProfile?.role} />
+                <EditorialText
+                  fr={author.role}
+                  en={author.englishProfile?.role}
+                />
               </p>
               <h1 className="mt-1 font-display type-h1">{author.name}</h1>
-              {/* Tant que le corpus de démonstration est en ligne, la page
-                  d'une signature dit qu'elle est inventée, avant sa notice. */}
-              {demo && (
-                <p
-                  role="note"
-                  className="mt-4 max-w-reading rounded-md border border-warning-token/40 bg-warning-token/10 px-4 py-3 type-small text-foreground"
-                >
-                  <LocalizedText
-                    fr={DEMO_CONTENT_NOTICE.authorFr}
-                    en={DEMO_CONTENT_NOTICE.authorEn}
-                  />
-                </p>
-              )}
               <p className="mt-4 max-w-reading type-body text-muted-foreground">
-                <EditorialText fr={author.bio} en={author.englishProfile?.bio} />
+                <EditorialText
+                  fr={author.bio}
+                  en={author.englishProfile?.bio}
+                />
               </p>
               <p className="mt-4 type-small text-muted-foreground">
                 <span className="lc-fr" lang="fr">

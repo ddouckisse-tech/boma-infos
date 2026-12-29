@@ -1,3 +1,4 @@
+import { SaveStory } from "@/components/custom/saved-stories";
 import Link from "next/link";
 import { CategoryBadge } from "@/components/custom/category-badge";
 import { ArticleLink } from "@/components/custom/article-link";
@@ -33,9 +34,17 @@ export function FeaturedHero({
     <article
       className={cn(
         "news-feature relative",
-        media && !stacked && "news-feature--split"
+        media && !priority && !stacked && "news-feature--split"
       )}
     >
+      {priority && (
+        <div className="front-actions">
+          <strong>
+            <LocalizedText fr="À la une" en="Top story" />
+          </strong>
+          <SaveStory slug={article.slug} title={article.title} />
+        </div>
+      )}
       {media && (
         <ResponsiveImage
           media={media}

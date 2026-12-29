@@ -3,7 +3,6 @@ import Link from "next/link";
 import { LocalizedText } from "@/components/custom/localized-text";
 import { PageHeader } from "@/components/custom/page-header";
 import { Section } from "@/components/custom/section";
-import { getAdSenseCmpConfig } from "@/lib/ads/adsense-config";
 import { SITE } from "@/lib/site";
 
 const APDPVP_EMAIL = "contact@apdpvp.ga";
@@ -15,7 +14,7 @@ export const metadata: Metadata = {
 };
 
 export default function PrivacyPage() {
-  const externalAdvertising = getAdSenseCmpConfig() !== null;
+  const externalAdvertising = false;
 
   return (
     <>

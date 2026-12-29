@@ -9,9 +9,9 @@ const workerSource = readFileSync(
   "utf8"
 );
 const CACHE_NAMES = {
-  shell: "bomainfos-shell-v5",
-  pages: "bomainfos-pages-v5",
-  assets: "bomainfos-assets-v5",
+  shell: "bomainfos-shell-v6",
+  pages: "bomainfos-pages-v6",
+  assets: "bomainfos-assets-v6",
 };
 const keyOf = (request: string | { url: string }) =>
   new URL(typeof request === "string" ? request : request.url, ORIGIN).href;

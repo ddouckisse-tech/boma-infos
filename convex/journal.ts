@@ -4,7 +4,11 @@ import type { Doc } from "./_generated/dataModel";
 import { readCount, readCounts } from "./model/articleCounts";
 import { publicAssetShape, resolvePublishedAssets } from "./library";
 import { displayedViews } from "./model/audience";
-import { blockValidator, seoValidator } from "./model/content";
+import {
+  resourceValidator,
+  blockValidator,
+  seoValidator,
+} from "./model/content";
 import { englishArticleValidator } from "./model/translation";
 
 /**
@@ -74,6 +78,7 @@ const detailValidator = v.object({
   views: v.number(),
   english: v.optional(englishArticleValidator),
   body: v.array(blockValidator),
+  resources: v.optional(v.array(resourceValidator)),
   keyPoints: v.array(v.string()),
   galleryMediaKeys: v.array(v.string()),
   seo: seoValidator,
@@ -554,6 +559,7 @@ export const article = query({
       views: displayedViews(row, stats),
       ...(row.english && { english: row.english }),
       body: row.body,
+      ...(row.resources && { resources: row.resources }),
       keyPoints: row.keyPoints,
       galleryMediaKeys: row.galleryMediaKeys,
       seo: row.seo,

@@ -16,8 +16,8 @@ export function Footer() {
         {!SEARCH_INDEXABLE && (
           <p role="note" className="type-small text-muted-foreground">
             <LocalizedText
-              fr="Édition de test. Les contenus de démonstration sont fictifs."
-              en="Test edition. Demonstration content is fictional."
+              fr="Édition de démonstration."
+              en="Preview edition."
             />
           </p>
         )}

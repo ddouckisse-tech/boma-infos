@@ -151,6 +151,17 @@ export const getNavigation = cache(() =>
   run(api.journal.navigation, {}, "journal.navigation")
 );
 
+export const getAnnouncement = cache(async () => {
+  try {
+    return await run(
+      api.settings.publicAnnouncement,
+      {},
+      "settings.publicAnnouncement"
+    );
+  } catch {
+    return null;
+  }
+});
 export const getHomepage = cache(async () => {
   const { assets, ...home } = await run(
     api.journal.homepage,

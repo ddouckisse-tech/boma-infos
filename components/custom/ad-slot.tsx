@@ -109,10 +109,14 @@ export function AdArtwork({
           alt={creative.media.alt || creative.title}
           sizes={
             creative.format === "square"
-              ? placement === "article" ? "320px" : "(min-width: 576px) 480px, 84vw"
+              ? placement === "article"
+                ? "320px"
+                : "(min-width: 576px) 480px, 84vw"
               : "(min-width: 832px) 768px, 92vw"
           }
-          maxWidth={creative.format === "square" && placement === "article" ? 320 : 640}
+          maxWidth={
+            creative.format === "square" && placement === "article" ? 320 : 640
+          }
           wrapperClassName="lc-ad-image"
           className="object-contain"
         />
@@ -170,7 +174,11 @@ export function AdFrame({
             : "Cette publicité est terminée."}
         </div>
       ) : loadCreative ? (
-        <AdArtwork creative={creative} english={english} placement={placement} />
+        <AdArtwork
+          creative={creative}
+          english={english}
+          placement={placement}
+        />
       ) : (
         <div className="lc-ad-artwork" />
       )}
@@ -267,7 +275,7 @@ export function AdSlot({
     <ActiveAdSlot
       key={`${pageKey}:${placement}:${desktop ? "desktop" : "mobile"}`}
       placement={placement}
-      creatives={available}
+      creatives={available.slice(0, 1)}
       dismissals={snapshot.dismissals}
       className={className}
       viewportEnabled

@@ -11,7 +11,7 @@ import { LocalizedText } from "@/components/custom/localized-text";
 import { Section } from "@/components/custom/section";
 import { SiteStructuredData } from "@/components/custom/structured-data";
 import { isDemoArticle } from "@/lib/content/demo";
-import { getHomepage } from "@/lib/content/server";
+import { getAnnouncement, getHomepage } from "@/lib/content/server";
 import { formatDate, isoDate } from "@/lib/format";
 import { categoryDescription, categoryLabel } from "@/lib/i18n";
 import { sectionHref } from "@/lib/navigation";
@@ -33,7 +33,10 @@ const formatDateEn = (value: number) =>
   }).format(value);
 
 export default async function HomePage() {
-  const edition = await getHomepage();
+  const [edition, announcement] = await Promise.all([
+    getHomepage(),
+    getAnnouncement(),
+  ]);
   const visible = ({ slug }: { slug: string }) =>
     !SEARCH_INDEXABLE || !isDemoArticle(slug);
   const dossier =
@@ -83,6 +86,27 @@ export default async function HomePage() {
   return (
     <>
       <SiteStructuredData />
+      {announcement && (
+        <aside className="bg-emerald-500/10 border-b border-border">
+          <Container className="flex items-center gap-3 py-3 text-sm">
+            <strong className="text-emerald-800 dark:text-emerald-300 max-w-[32%] shrink-0 text-xs tracking-wide break-words uppercase">
+              {announcement.label}
+            </strong>
+            {announcement.href ? (
+              <a
+                href={announcement.href}
+                className="min-w-0 flex-1 wrap-anywhere hover:underline"
+              >
+                {announcement.message} ↗
+              </a>
+            ) : (
+              <span className="min-w-0 wrap-anywhere">
+                {announcement.message}
+              </span>
+            )}
+          </Container>
+        </aside>
+      )}
 
       <Container className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 py-4">
         <h1 className="news-edition__title font-display">
@@ -100,7 +124,7 @@ export default async function HomePage() {
 
       {lead ? (
         <Container as="section" className="news-front">
-          <h2 className="news-section-title">
+          <h2 className="sr-only">
             <LocalizedText fr="À la une" en="Top story" />
           </h2>
           <div
@@ -117,7 +141,10 @@ export default async function HomePage() {
             {recent.length > 0 && (
               <section id="derniers-articles" className="news-latest">
                 <h2 className="news-latest__title font-display">
-                  <LocalizedText fr="Derniers articles" en="Latest articles" />
+                  <Link href="/fil" prefetch={false}>
+                    <LocalizedText fr="En continu" en="Latest news" />
+                    <ArrowRight aria-hidden="true" size={20} />
+                  </Link>
                 </h2>
                 <ul className="divide-y divide-border">
                   {recent.map((article) => (

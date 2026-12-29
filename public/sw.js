@@ -16,7 +16,7 @@
  *  - Le reste : réseau seul. Rien n'est mis en cache par accident.
  */
 
-const VERSION = "v5";
+const VERSION = "v6";
 const CACHE_PREFIX = "bomainfos-";
 const SHELL_CACHE = `bomainfos-shell-${VERSION}`;
 const PAGES_CACHE = `bomainfos-pages-${VERSION}`;

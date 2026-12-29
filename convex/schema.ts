@@ -5,6 +5,8 @@ import { campaignFields } from "./model/advertising";
 import { articleCountGroup } from "./model/articleCounts";
 import { englishArticleValidator } from "./model/translation";
 import {
+  announcementValidator,
+  resourceValidator,
   articleFeature,
   articleOrigin,
   articleStatus,
@@ -158,6 +160,7 @@ export default defineSchema({
     authorSlug: v.string(),
     heroMediaKey: v.optional(v.string()),
     galleryMediaKeys: v.array(v.string()),
+    resources: v.optional(v.array(resourceValidator)),
     /** « L'essentiel en 3 points » (CDC §4.2). */
     keyPoints: v.array(v.string()),
     seo: seoValidator,
@@ -530,6 +533,7 @@ export default defineSchema({
    * developer (CDC §4.4 "Réglages"). One row, `key: "site"`.
    */
   settings: defineTable({
+    announcement: v.optional(announcementValidator),
     key: v.string(),
     siteName: v.string(),
     tagline: v.string(),
@@ -586,6 +590,7 @@ export default defineSchema({
     title: v.string(),
     dek: v.string(),
     body: v.array(blockValidator),
+    resources: v.optional(v.array(resourceValidator)),
     photos: v.optional(
       v.object({
         heroMediaKey: v.optional(v.string()),

@@ -1,5 +1,6 @@
 "use client";
 
+import { EditorialSettings } from "@/components/custom/editorial-settings";
 import { useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import {
@@ -378,6 +379,7 @@ export default function ReglagesPage() {
         </p>
       ) : (
         <div className="mt-6 grid gap-8">
+          <EditorialSettings />
           <OfficeSection icon={Newspaper} title="Identité du site">
             <div className="grid gap-4 sm:grid-cols-2">
               <TextField

@@ -2,7 +2,15 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ChevronDown, Menu } from "lucide-react";
+import { usePathname } from "next/navigation";
+import {
+  ChevronDown,
+  Menu,
+  House,
+  Radio,
+  Images,
+  Bookmark,
+} from "lucide-react";
 import { CloseButton } from "@/components/custom/close-button";
 import { Modal } from "@/components/custom/modal";
 import { usePreferences } from "@/components/providers/preferences-provider";
@@ -26,6 +34,7 @@ export function MobileNav({
   sections: readonly Section[];
   pages: readonly { label: string; href: string }[];
 }) {
+  const path = usePathname();
   const [open, setOpen] = useState(false);
   const { locale } = usePreferences();
   const english = locale === "en";
@@ -37,6 +46,38 @@ export function MobileNav({
 
   return (
     <>
+      <nav
+        aria-label={english ? "Quick access" : "Accès rapide"}
+        className="reader-dock lg:hidden"
+      >
+        {(
+          [
+            ["/", "La une", "Home", House],
+            ["/fil", "Le fil", "Latest", Radio],
+            ["/en-images", "Médias", "Media", Images],
+            ["/favoris", "Favoris", "Saved", Bookmark],
+          ] as const
+        ).map(([url, fr, en, Icon]) => (
+          <Link
+            key={url}
+            href={url}
+            prefetch={false}
+            aria-current={path === url ? "page" : undefined}
+          >
+            <Icon aria-hidden="true" size={21} />
+            {english ? en : fr}
+          </Link>
+        ))}
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          aria-expanded={open}
+          aria-haspopup="dialog"
+        >
+          <Menu aria-hidden="true" size={21} />
+          Menu
+        </button>
+      </nav>
       <button
         type="button"
         onClick={() => setOpen(true)}

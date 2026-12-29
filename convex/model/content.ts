@@ -174,7 +174,25 @@ export type ArticleSummary = {
   feature: "lead" | "top" | "dossier" | "none";
 };
 
+export const resourceValidator = v.object({
+  kind: v.union(
+    v.literal("source"),
+    v.literal("image"),
+    v.literal("video"),
+    v.literal("related")
+  ),
+  title: v.string(),
+  url: v.string(),
+});
+export type ArticleResource = Infer<typeof resourceValidator>;
+export const announcementValidator = v.object({
+  enabled: v.boolean(),
+  label: v.string(),
+  message: v.string(),
+  href: v.string(),
+});
 export type ArticleDetail = ArticleSummary & {
+  resources?: ArticleResource[];
   views: number;
   english?: import("./translation").EnglishArticle;
   body: Block[];

@@ -1,5 +1,6 @@
 "use client";
 
+import { ArticleResources } from "./article-resources";
 import { useState } from "react";
 import { useQueries } from "convex/react";
 import { api } from "@/convex/_generated/api";
@@ -56,6 +57,7 @@ type PreviewArticle = {
   title: string;
   dek: string;
   body: readonly Block[];
+  resources?: import("@/convex/model/content").ArticleResource[];
   keyPoints: readonly string[];
   heroMediaKey: string;
   galleryMediaKeys: readonly string[];
@@ -235,6 +237,7 @@ function PreviewContent({
               </section>
             )}
           </div>
+          <ArticleResources items={article.resources} />
         </article>
       </div>
       {confirmation && (

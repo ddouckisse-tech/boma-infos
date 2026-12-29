@@ -91,6 +91,16 @@ export function MegaMenu({
       }}
     >
       <ul className="flex flex-wrap items-center gap-x-1">
+        <li>
+          <Link href="/" className="front-tab" prefetch={false}>
+            {locale === "en" ? "Home" : "À la une"}
+          </Link>
+        </li>
+        <li>
+          <Link href="/fil" className="front-tab" prefetch={false}>
+            {locale === "en" ? "Latest" : "En continu"}
+          </Link>
+        </li>
         {sections.map((section) => {
           const hasChildren = section.children.length > 0;
           const isOpen = openSlug === section.slug;

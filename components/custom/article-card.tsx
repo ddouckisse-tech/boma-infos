@@ -7,7 +7,7 @@ import {
 import { PartnerTag } from "@/components/custom/partner-tag";
 import { ResponsiveImage } from "@/components/custom/responsive-image";
 import { formatDate, formatReadingTime, isoDate } from "@/lib/format";
-import { localeDate } from "@/lib/i18n";
+import { categoryLabel, localeDate } from "@/lib/i18n";
 import { coverFor, SIZES } from "@/lib/media";
 import { cn } from "@/lib/utils";
 import type { ArticleSummary } from "@/convex/model/content";
@@ -105,6 +105,17 @@ export function ArticleCard({
           />
         )}
         <div className="min-w-0">
+          {showCategory && (
+            <LocalizedText
+              className="brief-section"
+              fr={article.categoryName}
+              en={categoryLabel(
+                "en",
+                article.categorySlug,
+                article.categoryName
+              )}
+            />
+          )}
           <Heading className="news-brief-title font-display text-pretty">
             <ArticleLink
               slug={article.slug}

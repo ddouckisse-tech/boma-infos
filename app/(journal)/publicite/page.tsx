@@ -33,8 +33,8 @@ const formats = [
   {
     title: { fr: "Une présence mesurée", en: "One ad at a time" },
     text: {
-      fr: "Une fenêtre sur ordinateur ou une carte flottante compacte sur mobile, après le début de la lecture. Une seule à la fois, avec fermeture mémorisée pendant 24 heures.",
-      en: "A desktop pop-up or compact mobile card appears after reading starts. Closing it hides it for 24 hours.",
+      fr: "La régie choisit chaque emplacement. Une seule affiche y apparaît, sans rotation ni fenêtre superposée.",
+      en: "The team selects each placement. One static creative appears per slot, without pop-ups.",
     },
   },
 ];

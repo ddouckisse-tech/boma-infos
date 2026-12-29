@@ -8,6 +8,8 @@ import {
   useRef,
   useState,
 } from "react";
+import { ResourceEditor } from "@/components/custom/resource-editor";
+import type { ArticleResource } from "@/convex/model/content";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAction, useMutation, useQuery } from "convex/react";
@@ -133,6 +135,7 @@ function ArticleEditor({ articleId }: { articleId: Id<"articles"> }) {
     body: Block[];
     categorySlug: string;
     subCategorySlug: string;
+    resources: ArticleResource[];
     authorSlug: string;
     heroMediaKey: string;
     galleryMediaKeys: string[];
@@ -178,6 +181,7 @@ function ArticleEditor({ articleId }: { articleId: Id<"articles"> }) {
       body: [...article.body],
       categorySlug: article.categorySlug,
       subCategorySlug: article.subCategorySlug ?? "",
+      resources: article.resources ?? [],
       authorSlug: article.authorSlug,
       heroMediaKey: article.heroMediaKey ?? "",
       galleryMediaKeys: [...article.galleryMediaKeys],
@@ -209,6 +213,7 @@ function ArticleEditor({ articleId }: { articleId: Id<"articles"> }) {
           body: form.body,
           categorySlug: form.categorySlug,
           subCategorySlug: form.subCategorySlug || undefined,
+          resources: form.resources,
           authorSlug: form.authorSlug,
           heroMediaKey: form.heroMediaKey || undefined,
           galleryMediaKeys: form.galleryMediaKeys,
@@ -474,6 +479,7 @@ function ArticleEditor({ articleId }: { articleId: Id<"articles"> }) {
           galleryMediaKeys: form.galleryMediaKeys,
           keyPoints: form.keyPoints.split("\n").filter((line) => line.trim()),
           category: parents.find((row) => row.slug === form.categorySlug)?.name,
+          resources: form.resources,
           author: options?.authors.find((row) => row.slug === form.authorSlug)
             ?.name,
           isPartner: article.origin === "partenaire",
@@ -678,6 +684,10 @@ function ArticleEditor({ articleId }: { articleId: Id<"articles"> }) {
                   onChange={(blocks) => update("body", blocks)}
                 />
               </div>
+              <ResourceEditor
+                value={form.resources}
+                onChange={(v) => update("resources", v)}
+              />
               <TextAreaField
                 label="L'essentiel en trois points"
                 hint="Un point par ligne."
@@ -722,15 +732,27 @@ function ArticleEditor({ articleId }: { articleId: Id<"articles"> }) {
                   })),
                 ]}
               />
-              <SelectField
-                label="Signature"
-                value={form.authorSlug}
-                onChange={(event) => update("authorSlug", event.target.value)}
-                options={(options?.authors ?? []).map((row) => ({
-                  value: row.slug,
-                  label: row.name,
-                }))}
-              />
+              <div>
+                <SelectField
+                  label="Signature"
+                  value={form.authorSlug}
+                  onChange={(event) => update("authorSlug", event.target.value)}
+                  options={(options?.authors ?? []).map((row) => ({
+                    value: row.slug,
+                    label: row.name,
+                  }))}
+                />
+                {permissions.includes("settings:manage") && (
+                  <Link
+                    className="inline-block py-2 text-sm underline"
+                    target="_blank"
+                    rel="noopener"
+                    href="/redaction/reglages#signatures"
+                  >
+                    Ajouter ou renommer une signature ↗
+                  </Link>
+                )}
+              </div>
               <SelectField
                 label="Mise en avant"
                 value={form.feature}

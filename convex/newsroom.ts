@@ -1,3 +1,4 @@
+import { validateResources } from "../lib/editorial-links";
 import { v } from "convex/values";
 import {
   mutation,
@@ -30,6 +31,7 @@ import {
   articleFeature,
   articleOrigin,
   articleStatus,
+  resourceValidator,
   blockValidator,
   seoValidator,
 } from "./model/content";
@@ -80,6 +82,7 @@ const detailShape = v.object({
   authorSlug: v.string(),
   heroMediaKey: v.optional(v.string()),
   galleryMediaKeys: v.array(v.string()),
+  resources: v.optional(v.array(resourceValidator)),
   keyPoints: v.array(v.string()),
   seo: seoValidator,
   origin: articleOrigin,
@@ -475,6 +478,7 @@ export const get = query({
       authorSlug: row.authorSlug,
       heroMediaKey: row.heroMediaKey,
       galleryMediaKeys: row.galleryMediaKeys,
+      resources: row.resources,
       keyPoints: row.keyPoints,
       seo: row.seo,
       origin: row.origin,
@@ -580,6 +584,7 @@ async function snapshot(
     title: article.title,
     dek: article.dek,
     body: article.body,
+    resources: article.resources ?? [],
     photos: {
       heroMediaKey: article.heroMediaKey,
       galleryMediaKeys: article.galleryMediaKeys,
@@ -655,6 +660,7 @@ export const save = mutation({
     authorSlug: v.string(),
     heroMediaKey: v.optional(v.string()),
     galleryMediaKeys: v.array(v.string()),
+    resources: v.optional(v.array(resourceValidator)),
     keyPoints: v.array(v.string()),
     seo: seoValidator,
     feature: articleFeature,
@@ -705,6 +711,9 @@ export const save = mutation({
       authorSlug: args.authorSlug,
       heroMediaKey: args.heroMediaKey || undefined,
       galleryMediaKeys: args.galleryMediaKeys,
+      ...(args.resources !== undefined
+        ? { resources: validateResources(args.resources) }
+        : {}),
       keyPoints: args.keyPoints.filter((point) => point.trim() !== ""),
       seo: args.seo,
       feature: args.feature,
@@ -859,6 +868,7 @@ export const restoreVersion = mutation({
       title: version.title,
       dek: version.dek,
       body: version.body,
+      resources: version.resources ?? article.resources,
       heroMediaKey: version.photos
         ? version.photos.heroMediaKey
         : article.heroMediaKey,

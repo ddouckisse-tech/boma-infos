@@ -20,6 +20,20 @@ export function Header({ sections }: { sections: readonly Section[] }) {
           <BrandWordmark className="w-36 min-[380px]:w-40 sm:w-52" />
 
           <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+            <Link
+              href="/en-images"
+              prefetch={false}
+              className="hidden px-2 text-sm font-semibold lg:inline-flex"
+            >
+              <LocalizedText fr="En images" en="In pictures" />
+            </Link>
+            <Link
+              href="/favoris"
+              prefetch={false}
+              className="hidden px-2 text-sm font-semibold lg:inline-flex"
+            >
+              <LocalizedText fr="Favoris" en="Bookmarks" />
+            </Link>
             <SearchDialog className="journal-control inline-flex" />
             <ThemeToggle compact className="journal-control" />
             <LocaleToggle className="journal-control" />
@@ -42,6 +56,11 @@ export function Header({ sections }: { sections: readonly Section[] }) {
             className="journal-quick-nav lg:hidden"
           >
             <ul className="flex w-max min-w-full items-center gap-5">
+              <li>
+                <Link className="front-tab" href="/" prefetch={false}>
+                  <LocalizedText fr="À la une" en="Home" />
+                </Link>
+              </li>
               {sections.map((section) => (
                 <li key={section.slug}>
                   <Link

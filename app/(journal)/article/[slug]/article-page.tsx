@@ -1,8 +1,10 @@
+import { SaveStory } from "@/components/custom/saved-stories";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Advertising } from "@/components/custom/advertising";
 import { ReadingRail } from "@/components/custom/reading-rail";
+import { ArticleResources } from "@/components/custom/article-resources";
 import { ArticleBody, ArticlePhoto } from "@/components/custom/article-body";
 import { ArticleCard } from "@/components/custom/article-card";
 import {
@@ -305,6 +307,7 @@ export async function ArticlePage({
                 variant="text"
               />
               {article.origin === "partenaire" && <PartnerTag />}
+              <SaveStory slug={article.slug} title={article.title} />
             </div>
 
             <h1 className="news-article__title font-display text-balance">
@@ -411,6 +414,10 @@ export async function ArticlePage({
                 </section>
               )}
 
+              <ArticleResources
+                items={article.resources}
+                english={locale === "en"}
+              />
               {article.tags.length > 0 && (
                 <div className="mt-10 border-t border-border pt-6">
                   <h2 className="type-small font-semibold text-muted-foreground">

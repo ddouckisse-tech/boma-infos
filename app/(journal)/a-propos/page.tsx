@@ -3,13 +3,16 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { AuthorMonogram } from "@/components/custom/author-byline";
 import { Container } from "@/components/custom/container";
-import { EditorialText, LocalizedText } from "@/components/custom/localized-text";
+import {
+  EditorialText,
+  LocalizedText,
+} from "@/components/custom/localized-text";
 import { PageHeader } from "@/components/custom/page-header";
 import { Section } from "@/components/custom/section";
 import { BreadcrumbStructuredData } from "@/components/custom/structured-data";
 import { getAuthors } from "@/lib/content/server";
 import { isDemoAuthor } from "@/lib/content/demo";
-import { DEMO_CONTENT_NOTICE, SEARCH_INDEXABLE, SITE } from "@/lib/site";
+import { SEARCH_INDEXABLE, SITE } from "@/lib/site";
 
 // Littéral et non `REVALIDATE_SECONDS` : Next analyse statiquement les
 // exports de configuration de segment et n'en résout pas les identifiants
@@ -146,16 +149,6 @@ export default async function AboutPage() {
       <Section
         tone="muted"
         title={<LocalizedText fr="La rédaction" en="Editorial team" />}
-        description={
-          authors.some(({ slug }) => isDemoAuthor(slug)) && (
-            <span role="note">
-              <LocalizedText
-                fr={DEMO_CONTENT_NOTICE.teamFr}
-                en={DEMO_CONTENT_NOTICE.teamEn}
-              />
-            </span>
-          )
-        }
       >
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {authors.map((author) => (
@@ -174,12 +167,18 @@ export default async function AboutPage() {
                       </Link>
                     </h3>
                     <p className="type-small text-muted-foreground">
-                      <EditorialText fr={author.role} en={author.englishProfile?.role} />
+                      <EditorialText
+                        fr={author.role}
+                        en={author.englishProfile?.role}
+                      />
                     </p>
                   </div>
                 </div>
                 <p className="mt-3 flex-1 type-small text-muted-foreground">
-                  <EditorialText fr={author.bio} en={author.englishProfile?.bio} />
+                  <EditorialText
+                    fr={author.bio}
+                    en={author.englishProfile?.bio}
+                  />
                 </p>
                 <p className="mt-4 type-small text-muted-foreground">
                   <span className="lc-fr" lang="fr">

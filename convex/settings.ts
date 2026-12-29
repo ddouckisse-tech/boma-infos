@@ -1,3 +1,6 @@
+import { announcementValidator } from "./model/content";
+import { safeEditorialUrl } from "../lib/editorial-links";
+import { slugify } from "./model/text";
 import { v } from "convex/values";
 import { internalMutation, mutation, query } from "./_generated/server";
 import { accessError, PERMISSIONS, requirePermission } from "./model/access";
@@ -338,5 +341,146 @@ export const removeRedirect = mutation({
       `Suppression de ${row.from}`
     );
     return null;
+  },
+});
+
+export const publicAnnouncement = query({
+  args: {},
+  returns: v.union(v.null(), announcementValidator),
+  handler: async (ctx) => {
+    const row = await ctx.db
+      .query("settings")
+      .withIndex("by_key", (q) => q.eq("key", "site"))
+      .unique();
+    return row?.announcement?.enabled ? row.announcement : null;
+  },
+});
+export const editorialSettings = query({
+  args: {},
+  returns: v.object({
+    announcement: v.optional(announcementValidator),
+    authors: v.array(
+      v.object({
+        slug: v.string(),
+        name: v.string(),
+        role: v.string(),
+        bio: v.string(),
+      })
+    ),
+  }),
+  handler: async (ctx) => {
+    await requirePermission(ctx, PERMISSIONS.settingsManage);
+    const site = await ctx.db
+      .query("settings")
+      .withIndex("by_key", (q) => q.eq("key", "site"))
+      .unique();
+    const authors = await ctx.db.query("authors").collect();
+    return {
+      announcement: site?.announcement,
+      authors: authors.map(({ slug, name, role, bio }) => ({
+        slug,
+        name,
+        role,
+        bio,
+      })),
+    };
+  },
+});
+export const saveAnnouncement = mutation({
+  args: { announcement: announcementValidator },
+  returns: v.null(),
+  handler: async (ctx, { announcement: a }) => {
+    const viewer = await requirePermission(ctx, PERMISSIONS.settingsManage);
+    const announcement = {
+      enabled: a.enabled,
+      label: a.label.trim(),
+      message: a.message.trim(),
+      href: a.href.trim(),
+    };
+    if (
+      announcement.label.length > 30 ||
+      announcement.message.length > 240 ||
+      (a.enabled && (!announcement.message || !announcement.label))
+    )
+      throw new Error("Vérifiez le libellé et le message du bandeau.");
+    if (announcement.href)
+      announcement.href = safeEditorialUrl(announcement.href);
+    const site = await ctx.db
+      .query("settings")
+      .withIndex("by_key", (q) => q.eq("key", "site"))
+      .unique();
+    const update = {
+      announcement,
+      updatedAt: Date.now(),
+      updatedBy: viewer.name,
+    };
+    if (site) await ctx.db.patch(site._id, update);
+    else
+      await ctx.db.insert("settings", {
+        ...DEFAULTS,
+        social: [...DEFAULTS.social],
+        ...update,
+      });
+    await recordAudit(
+      ctx,
+      viewer,
+      "settings.update",
+      "settings",
+      "site",
+      a.enabled ? "Bandeau activé ou modifié" : "Bandeau désactivé"
+    );
+    return null;
+  },
+});
+export const saveByline = mutation({
+  args: {
+    slug: v.optional(v.string()),
+    name: v.string(),
+    role: v.string(),
+    bio: v.string(),
+  },
+  returns: v.string(),
+  handler: async (ctx, args) => {
+    const viewer = await requirePermission(ctx, PERMISSIONS.settingsManage);
+    const name = args.name.trim().replace(/\s+/gu, " "),
+      role = args.role.trim(),
+      bio = args.bio.trim();
+    if (!name || name.length > 100 || role.length > 100 || bio.length > 1500)
+      throw new Error("Vérifiez le nom, la fonction et la biographie.");
+    const authors = await ctx.db.query("authors").collect();
+    const current = authors.find((row) => row.slug === args.slug);
+    if (args.slug !== undefined && !current)
+      throw new Error("Signature introuvable.");
+    if (
+      authors.some(
+        (a) =>
+          a.slug !== args.slug && a.name.toLowerCase() === name.toLowerCase()
+      )
+    )
+      throw new Error("Ce nom est déjà utilisé.");
+    let slug = current?.slug ?? slugify(name);
+    if (!current) {
+      const base = slug;
+      for (let i = 2; authors.some((a) => a.slug === slug); i++)
+        slug = base + "-" + i;
+      await ctx.db.insert("authors", { name, role, bio, slug, links: [] });
+    } else
+      await ctx.db.patch(current._id, {
+        name,
+        role,
+        bio,
+        ...(current.role !== role || current.bio !== bio
+          ? { englishProfile: undefined }
+          : {}),
+      });
+    await recordAudit(
+      ctx,
+      viewer,
+      "settings.update",
+      "author",
+      slug,
+      "Signature · " + name
+    );
+    return slug;
   },
 });

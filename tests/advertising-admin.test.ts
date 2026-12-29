@@ -135,12 +135,7 @@ test("both occurrences of an ambiguous daylight-saving hour retain their exact i
 });
 
 test("the payload only admits formats that can actually appear in their selected placements", () => {
-  for (const placements of [
-    ["article"],
-    ["popup"],
-    ["floating"],
-    ["article", "popup", "floating"],
-  ] as const) {
+  for (const placements of [["article"]] as const) {
     assert.doesNotThrow(() =>
       buildCampaignSubmission(
         {
@@ -185,6 +180,14 @@ test("the payload only admits formats that can actually appear in their selected
     );
   }
   for (const placement of ["popup", "floating"] as const) {
+    for (const placements of [[placement], ["article", placement]] as const) {
+      assert.throws(() =>
+        buildCampaignSubmission(
+          { ...form, format: "square", placements: [...placements] },
+          null
+        )
+      );
+    }
     assert.throws(() =>
       buildCampaignSubmission({ ...form, placements: [placement] }, null)
     );

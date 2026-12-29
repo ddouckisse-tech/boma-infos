@@ -6,7 +6,6 @@ import { useMutation, useQuery } from "convex/react";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import {
   ImageOff,
-  Layers,
   Megaphone,
   Pause,
   Pencil,
@@ -64,16 +63,6 @@ const PLACEMENTS: readonly {
     label: "Listes d’articles · entre les résultats",
     formats: ["banner"],
   },
-  {
-    value: "popup",
-    label: "Fenêtre superposée · après un délai",
-    formats: ["square"],
-  },
-  {
-    value: "floating",
-    label: "Affiche flottante · bas de l’écran",
-    formats: ["square"],
-  },
 ];
 
 const DEVICE_OPTIONS: readonly { value: CampaignDevice; label: string }[] = [
@@ -117,6 +106,12 @@ const FORMAT_OPTIONS = [
 ] as const;
 
 function campaignStatus(campaign: Campaign, now: number) {
+  if (!campaign.placements.length)
+    return {
+      key: "paused" as const,
+      label: "Emplacement à choisir",
+      tone: "text-muted-foreground",
+    };
   if (!campaign.enabled)
     return {
       key: "paused" as const,
@@ -334,15 +329,20 @@ function CampaignRowPreview({
 }
 
 export function AdvertisingManager() {
-  const campaigns = useQuery(api.advertising.list, {});
+  const campaigns = useQuery(api.advertising.list, {})
+    ?.filter((row) => !row.demoKey)
+    .map((row) => ({
+      ...row,
+      placements: row.placements.filter(
+        (p) => p !== "popup" && p !== "floating"
+      ) as AdPlacement[],
+    }));
   const setEnabled = useMutation(api.advertising.setEnabled);
-  const loadExamples = useMutation(api.advertising.loadExamples);
   const [editing, setEditing] = useState<Campaign | null>(null);
   const [editorVersion, setEditorVersion] = useState(0);
   const [editorSaving, setEditorSaving] = useState(false);
   const [busyId, setBusyId] = useState<Campaign["_id"] | null>(null);
   const [now, setNow] = useState(() => Date.now());
-  const [loadingExamples, setLoadingExamples] = useState(false);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [deviceFilter, setDeviceFilter] = useState<CampaignDevice | "any">(
@@ -409,22 +409,6 @@ export function AdvertisingManager() {
     }
   };
 
-  const handleLoadExamples = async () => {
-    setLoadingExamples(true);
-    try {
-      const result = await loadExamples({});
-      toast.success(
-        result.created === 0
-          ? `Les ${result.total} exemples sont déjà disponibles.`
-          : `${result.created} exemple${result.created > 1 ? "s" : ""} ajouté${result.created > 1 ? "s" : ""} ; ${result.existing} déjà présent${result.existing > 1 ? "s" : ""}.`
-      );
-    } catch (error) {
-      toast.error(humanError(error));
-    } finally {
-      setLoadingExamples(false);
-    }
-  };
-
   const resetFilters = () => {
     setSearch("");
     setStatusFilter("all");
@@ -439,19 +423,6 @@ export function AdvertisingManager() {
         description="Gérez les affiches et leur calendrier de diffusion sur le journal. Cet écran est réservé aux administrateurs."
         actions={
           <>
-            <ActionButton
-              type="button"
-              variant="outline"
-              disabled={
-                loadingExamples || editorSaving || campaigns === undefined
-              }
-              onClick={() => void handleLoadExamples()}
-            >
-              <Layers aria-hidden="true" className="size-4" />
-              {loadingExamples
-                ? "Chargement des exemples…"
-                : "Charger les 5 exemples"}
-            </ActionButton>
             <ActionButton
               type="button"
               disabled={editorSaving}
@@ -470,16 +441,12 @@ export function AdvertisingManager() {
           lecteur.
         </p>
         <p>
-          La fenêtre superposée apparaît après un délai. Sur mobile, l’affiche
-          flottante s’affiche en bas de l’écran. Ces affiches automatiques
-          apparaissent au plus une fois par jour pour le lecteur. La mise à jour
-          des pages publiques peut prendre environ cinq minutes.
+          Diffusion manuelle uniquement. Choisissez le visuel, le lien et les
+          emplacements. Une seule affiche par emplacement, par priorité, sans
+          rotation ni fenêtre flottante. Les anciennes campagnes sans
+          emplacement doivent être modifiées avant diffusion.
         </p>
       </div>
-      <p className="mb-6 type-small text-muted-foreground">
-        Les cinq exemples sont fictifs et identifiés dans la liste. Les charger
-        à nouveau ne duplique pas les campagnes déjà présentes.
-      </p>
       <div className="mb-6 grid grid-cols-2 gap-3 xl:grid-cols-4">
         <StatsTile
           label="Campagnes"
@@ -843,7 +810,7 @@ function CampaignForm({
             );
           }}
           options={FORMAT_OPTIONS}
-          hint="Le carré convient à la colonne article, à la fenêtre superposée et à l’affiche flottante. Les autres emplacements accueillent un rectangle horizontal."
+          hint="Le carré convient à la colonne article. Les autres emplacements accueillent un rectangle horizontal."
         />
         <SelectField
           label="Écrans de diffusion"

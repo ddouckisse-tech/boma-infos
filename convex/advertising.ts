@@ -284,14 +284,25 @@ export const refreshDelivery = internalMutation({
 });
 
 export const publicFeed = query({
-  args: {},
+  args: { manualOnly: v.optional(v.boolean()) },
   returns: v.array(creativeShape),
-  handler: async (ctx) => {
+  handler: async (ctx, { manualOnly }) => {
     const rows = await ctx.db
       .query("adCampaigns")
       .withIndex("by_enabled_priority", (q) => q.eq("enabled", true))
       .collect();
-    const active = selectActiveCampaigns(rows, Date.now(), rows.length);
+    const inventory = manualOnly
+      ? rows.filter(
+          (row) =>
+            !row.demoKey &&
+            row.placements.some((p) => p !== "popup" && p !== "floating")
+        )
+      : rows;
+    const active = selectActiveCampaigns(
+      inventory,
+      Date.now(),
+      inventory.length
+    );
     const creatives: AdCreative[] = [];
     for (const row of active) {
       if (creatives.length === AD_FEED_LIMIT) break;

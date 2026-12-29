@@ -86,7 +86,7 @@ export const PUBLISHER_NAME: string = SITE.publisher ?? SITE.name;
 
 /**
  * The demonstration corpus of `convex/seed/` is fictional — people, quotes
- * and figures are invented. The notice accompanies those articles and bylines.
+ * and figures are invented. The notice accompanies sample articles.
  */
 export const DEMO_CONTENT_NOTICE: {
   readonly fr: string;
@@ -94,26 +94,11 @@ export const DEMO_CONTENT_NOTICE: {
   /** The same warning, worded for the top of one article. */
   readonly articleFr: string;
   readonly articleEn: string;
-  /** And for the places that introduce the bylines as people. */
-  readonly teamFr: string;
-  readonly teamEn: string;
-  readonly authorFr: string;
-  readonly authorEn: string;
 } = {
-  fr: "Site en préparation : les articles affichés sont un contenu de démonstration. Personnes, citations et chiffres y sont fictifs.",
-  en: "Site in preparation: the articles shown are demonstration content. The people, quotes and figures in them are fictional.",
-  articleFr:
-    "Article de démonstration : les personnes, les citations et les chiffres sont fictifs.",
-  articleEn:
-    "Demonstration article: the people, quotes and figures are fictional.",
-  teamFr:
-    "Signatures de démonstration : ces journalistes sont fictifs, comme les articles qu'ils signent.",
-  teamEn:
-    "Demonstration bylines: these journalists are fictional, as are the articles they sign.",
-  authorFr:
-    "Signature de démonstration : cette personne est fictive, comme les articles qui portent son nom.",
-  authorEn:
-    "Demonstration byline: this person is fictional, as are the articles published under this name.",
+  fr: "Édition de démonstration.",
+  en: "Preview edition.",
+  articleFr: "Article de démonstration.",
+  articleEn: "Sample article.",
 };
 
 /**

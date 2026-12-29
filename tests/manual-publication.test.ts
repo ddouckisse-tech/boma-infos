@@ -366,3 +366,31 @@ test("une suggestion ne remplace ni les photos, ni un texte modifié, ni une éd
   await changeStatus(editor, { id, status: "published" });
   await check("title", Date.now(), /éditeur/);
 });
+
+test("Les liens sont réservés au brouillon avant publication et conservés dans les versions", async () => {
+  const { editor, reader, photo } = await setup();
+  const { key } = await upload(editor, photo);
+  const id = await create(editor, story);
+  const resources = [
+    {
+      kind: "source" as const,
+      title: "Document original",
+      url: "https://example.org/doc",
+    },
+    {
+      kind: "video" as const,
+      title: "Visite",
+      url: "https://example.org/video",
+    },
+  ];
+  const form = { ...draft(id), heroMediaKey: key, resources };
+  const { slug } = await save(editor, form);
+  assert.equal(await article(reader, { slug }), null);
+  await changeStatus(editor, { id, status: "published" });
+  assert.deepEqual((await article(reader, { slug }))?.resources, resources);
+  await save(editor, { ...form, resources: [] });
+  assert.deepEqual((await article(reader, { slug }))?.resources, []);
+  const history = await versions(editor, { id });
+  await restore(editor, { id: history[0]._id });
+  assert.deepEqual((await article(reader, { slug }))?.resources, resources);
+});
