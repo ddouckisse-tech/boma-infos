@@ -9,15 +9,14 @@ import { LocaleToggle } from "@/components/custom/locale-toggle";
 import { SearchDialog } from "@/components/custom/search-dialog";
 import { ThemeToggle } from "@/components/custom/theme-toggle";
 import { NAV_STATIC_PAGES } from "@/lib/site";
-import { categoryLabel } from "@/lib/i18n";
-import { sectionHref, type Section } from "@/lib/navigation";
+import { type Section } from "@/lib/navigation";
 
 export function Header({ sections }: { sections: readonly Section[] }) {
   return (
-    <header className="journal-masthead sticky top-0 z-40">
+    <header className="journal-masthead lg:sticky lg:top-0 lg:z-40">
       <div className="journal-masthead__brand">
-        <Container className="flex min-h-[64px] items-center justify-between gap-2 py-2 sm:min-h-[76px] sm:gap-4">
-          <BrandWordmark className="w-36 min-[380px]:w-40 sm:w-52" />
+        <Container className="flex min-h-[60px] items-center justify-between gap-2 py-2 sm:gap-4 lg:min-h-[76px]">
+          <BrandWordmark className="w-[min(36vw,136px)] lg:w-52" />
 
           <div className="flex shrink-0 items-center gap-1 sm:gap-2">
             <Link
@@ -36,11 +35,11 @@ export function Header({ sections }: { sections: readonly Section[] }) {
             </Link>
             <SearchDialog className="journal-control inline-flex" />
             <ThemeToggle compact className="journal-control" />
-            <LocaleToggle className="journal-control" />
-            <div className="hidden sm:contents">
+
+            <div className="hidden lg:contents">
+              <LocaleToggle className="journal-control" />
               <AccessMenu />
             </div>
-            <MobileNav sections={sections} pages={NAV_STATIC_PAGES} />
           </div>
         </Container>
       </div>
@@ -49,35 +48,7 @@ export function Header({ sections }: { sections: readonly Section[] }) {
         <Container className="hidden lg:block">
           <MegaMenu sections={sections} />
         </Container>
-        {sections.length > 0 && (
-          <Container
-            as="nav"
-            aria-label="Rubriques principales / Main sections"
-            className="journal-quick-nav lg:hidden"
-          >
-            <ul className="flex w-max min-w-full items-center gap-5">
-              <li>
-                <Link className="front-tab" href="/" prefetch={false}>
-                  <LocalizedText fr="À la une" en="Home" />
-                </Link>
-              </li>
-              {sections.map((section) => (
-                <li key={section.slug}>
-                  <Link
-                    href={sectionHref(section.slug)}
-                    prefetch={false}
-                    className="inline-flex min-h-11 items-center whitespace-nowrap"
-                  >
-                    <LocalizedText
-                      fr={section.label}
-                      en={categoryLabel("en", section.slug, section.label)}
-                    />
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </Container>
-        )}
+        <MobileNav sections={sections} pages={NAV_STATIC_PAGES} />
       </div>
     </header>
   );

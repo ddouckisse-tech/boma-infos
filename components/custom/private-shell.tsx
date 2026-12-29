@@ -38,6 +38,8 @@ import { SecurityReminder } from "@/components/custom/security-reminder";
 import { ThemeToggle } from "@/components/custom/theme-toggle";
 import { usePreferences } from "@/components/providers/preferences-provider";
 
+import "./newsroom.css";
+
 type Area = "newsroom" | "portal";
 
 /** Allows the editor to protect unsaved changes on client-side navigation. */
@@ -250,7 +252,7 @@ const ACCOUNT: Record<Area, Entry> = {
 };
 
 const AREA_LABEL: Record<Area, string> = {
-  newsroom: "Back-office rédaction",
+  newsroom: "Rédaction",
   portal: "Espace entreprise",
 };
 
@@ -354,6 +356,7 @@ export function PrivateShell({
 
   return (
     <div
+      data-workspace={area}
       className="flex min-h-dvh flex-col bg-surface-muted"
       onClickCapture={(event) => {
         // Includes the wordmark, mobile bar and drawer. Fragment links stay in the editor.
@@ -398,7 +401,12 @@ export function PrivateShell({
             aria-hidden="true"
             className="hidden h-6 w-px bg-border lg:block"
           />
-          <p className="hidden type-small font-semibold whitespace-nowrap text-muted-foreground lg:block">
+          <p
+            className={cn(
+              "hidden type-small font-semibold whitespace-nowrap text-muted-foreground lg:block",
+              area === "newsroom" && "min-[390px]:block"
+            )}
+          >
             {areaLabel}
           </p>
           <div className="ms-auto flex items-center gap-2">

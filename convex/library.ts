@@ -421,6 +421,10 @@ export const generateUploadUrl = mutation({
 
 const KEY = /^[a-z0-9][a-z0-9-]{2,79}$/;
 
+function uploadError(message: string) {
+  return new ConvexError({ code: "MEDIA_VALIDATION", message });
+}
+
 /**
  * Records an uploaded picture once every rendition is in storage. The key is
  * made unique here — two people can upload `conseil-des-ministres.jpg` the
@@ -440,12 +444,12 @@ export const createUploaded = mutation({
   returns: v.object({ id: v.id("media"), key: v.string() }),
   handler: async (ctx, args) => {
     const viewer = await requirePermission(ctx, PERMISSIONS.mediaWrite);
-    if (!KEY.test(args.key)) throw new Error("Clé de média invalide.");
+    if (!KEY.test(args.key)) throw uploadError("Clé de média invalide.");
     if (args.renditions.length === 0) {
-      throw new Error("Aucune version de l'image n'a été reçue.");
+      throw uploadError("Aucune version de l'image n'a été reçue.");
     }
     if (!/^#[0-9a-f]{6}$/i.test(args.color)) {
-      throw new Error("Couleur dominante invalide.");
+      throw uploadError("Couleur dominante invalide.");
     }
 
     const renditions = [...args.renditions].sort((a, b) => a.w - b.w);
@@ -456,7 +460,9 @@ export const createUploaded = mutation({
       largest.h !== args.height ||
       new Set(renditions.map((r) => r.storageId)).size !== renditions.length
     ) {
-      throw new Error("Les dimensions des versions reçues sont incohérentes.");
+      throw uploadError(
+        "Les dimensions des versions reçues sont incohérentes."
+      );
     }
     for (const [i, rendition] of renditions.entries()) {
       if (
@@ -465,7 +471,7 @@ export const createUploaded = mutation({
         ) ||
         rendition.w === renditions[i - 1]?.w
       ) {
-        throw new Error("Dimensions de photo invalides.");
+        throw uploadError("Dimensions de photo invalides.");
       }
       const file = await ctx.db.system.get(rendition.storageId);
       if (file && file.size > MAX_IMAGE_BYTES)
@@ -476,7 +482,7 @@ export const createUploaded = mutation({
         file.size !== rendition.bytes ||
         file.size <= 0
       ) {
-        throw new Error("Photo incomplète ou illisible. Réessayez l’envoi.");
+        throw uploadError("Photo incomplète ou illisible. Réessayez l’envoi.");
       }
     }
 
@@ -488,7 +494,7 @@ export const createUploaded = mutation({
         .unique();
       if (!clash) break;
       if (attempt === 99)
-        throw new Error("Renommez cette photo avant de la renvoyer.");
+        throw uploadError("Renommez cette photo avant de la renvoyer.");
       key = `${args.key.slice(0, 77)}-${attempt}`;
     }
 

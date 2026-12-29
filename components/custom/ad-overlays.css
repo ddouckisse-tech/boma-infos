@@ -101,7 +101,7 @@
 @media (width < 1024px) {
   .lc-ad-floating.lc-ad-slot {
     inset-inline: 0.75rem;
-    inset-block-end: max(0.75rem, env(safe-area-inset-bottom));
+    inset-block-end: calc(4.75rem + env(safe-area-inset-bottom));
     inline-size: auto;
     max-inline-size: none;
     padding: 0 0.75rem 0.75rem;

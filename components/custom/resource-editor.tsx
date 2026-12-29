@@ -8,11 +8,20 @@ const blank: ArticleResource = { kind: "source", title: "", url: "" };
 export function ResourceEditor({
   value,
   onChange,
+  onPendingChange,
 }: {
   value: ArticleResource[];
+  onPendingChange?: (pending: boolean) => void;
   onChange: (items: ArticleResource[]) => void;
 }) {
-  const [draft, setDraft] = useState(blank);
+  const [draft, replaceDraft] = useState(blank);
+  function setDraft(next: ArticleResource) {
+    replaceDraft(next);
+    onPendingChange?.(
+      next !== blank &&
+        (editing !== null || !!(next.title.trim() || next.url.trim()))
+    );
+  }
   const [editing, setEditing] = useState<number | null>(null);
   const [error, setError] = useState("");
   const clear = () => {
@@ -35,7 +44,10 @@ export function ResourceEditor({
     }
   }
   return (
-    <div className="grid gap-3 rounded-xl border border-border p-4">
+    <div
+      id="sources"
+      className="grid scroll-mt-36 gap-3 rounded-xl border border-border p-4 lg:scroll-mt-48"
+    >
       <h3 className="font-display text-xl font-bold">Suite et sources</h3>
       <p className="type-small text-muted-foreground">
         Les sources sont regroupées après les liens de lecture, les images et
@@ -48,7 +60,7 @@ export function ResourceEditor({
           <div className="flex flex-wrap gap-3 text-sm underline">
             <button
               type="button"
-              disabled={editing !== null}
+              disabled={editing !== null || !!(draft.title || draft.url)}
               onClick={() => {
                 setEditing(i);
                 setDraft(r);
@@ -60,7 +72,7 @@ export function ResourceEditor({
             {i > 0 && (
               <button
                 type="button"
-                disabled={editing !== null}
+                disabled={editing !== null || !!(draft.title || draft.url)}
                 onClick={() => {
                   const next = [...value];
                   next.splice(i - 1, 0, ...next.splice(i, 1));
@@ -72,7 +84,7 @@ export function ResourceEditor({
             )}
             <button
               type="button"
-              disabled={editing !== null}
+              disabled={editing !== null || !!(draft.title || draft.url)}
               onClick={() => onChange(value.filter((_, k) => k !== i))}
             >
               Retirer
@@ -118,7 +130,7 @@ export function ResourceEditor({
         <ActionButton variant="outline" type="button" onClick={commit}>
           {editing === null ? "Ajouter le lien" : "Valider le lien"}
         </ActionButton>
-        {editing !== null && (
+        {(editing !== null || draft.title || draft.url) && (
           <button type="button" onClick={clear}>
             Annuler
           </button>

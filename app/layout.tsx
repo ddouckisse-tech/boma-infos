@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Manrope } from "next/font/google";
+import localFont from "next/font/local";
 import { headers } from "next/headers";
 import { PreferencesScript } from "@/components/custom/preferences-script";
 import { ServiceWorker } from "@/components/custom/service-worker";
@@ -10,9 +10,10 @@ import { getAdSenseRuntimeConfig } from "@/lib/ads/adsense-config";
 import "./globals.css";
 
 // Une seule fonte variable, hébergée par le site pour les deux thèmes.
-const manrope = Manrope({
-  variable: "--font-manrope",
-  subsets: ["latin"],
+const jakarta = localFont({
+  src: "./fonts/plus-jakarta-sans.woff2",
+  variable: "--font-jakarta",
+  weight: "200 800",
   display: "swap",
 });
 
@@ -30,7 +31,7 @@ export const metadata: Metadata = {
   manifest: "/manifest.webmanifest",
   icons: {
     icon: "/icons/icon-192.png",
-    apple: "/icons/apple-touch-icon.png?v=boma-1",
+    apple: "/icons/apple-touch-icon.png?v=boma-2",
   },
   verification: { google: process.env.GOOGLE_SITE_VERIFICATION || undefined },
   alternates: {
@@ -75,9 +76,11 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  // Le bandeau est marine dans les deux thèmes : la barre du navigateur le
-  // prolonge au lieu de poser une bande blanche au-dessus de lui.
-  themeColor: "#050d2b",
+  // Première peinture de la barre système. La préférence du lecteur prend le relais.
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+    { media: "(prefers-color-scheme: dark)", color: "#2a4055" },
+  ],
 };
 
 /**
@@ -100,7 +103,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
     <html
       lang="fr-GA"
       suppressHydrationWarning
-      className={`${manrope.variable} h-full`}
+      className={`${jakarta.variable} h-full`}
     >
       <head>
         <PreferencesScript nonce={nonce} />

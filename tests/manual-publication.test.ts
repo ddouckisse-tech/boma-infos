@@ -410,3 +410,113 @@ test("la médiathèque accepte exactement 5 Mo par image et contrôle la taille 
     }
   }
 });
+
+test("the approved revision and its sources go live together, exactly once", async () => {
+  const { fake, editor, reader, photo } = await setup();
+  const { key } = await upload(editor, photo);
+  const id = await create(editor, story);
+  const expectedUpdatedAt = Number(fake.all("articles")[0].updatedAt);
+  const form = {
+    ...draft(id),
+    heroMediaKey: key,
+    expectedUpdatedAt,
+    publish: true,
+    resources: [
+      {
+        kind: "source" as const,
+        title: "Communiqué",
+        url: "https://example.org/",
+      },
+    ],
+  };
+  const result = await save(editor, form);
+  const first = fake.all("articles")[0];
+  assert.equal(first.status, "published");
+  assert.deepEqual(first.resources, form.resources);
+  assert.equal((await homepage(reader, {})).lead?.slug, result.slug);
+  assert.ok(result.updatedAt > expectedUpdatedAt);
+  await assert.rejects(save(editor, form), /autre version/);
+  assert.equal(fake.all("articles").length, 1);
+  const publishedAt = first.publishedAt;
+  await save(editor, {
+    ...form,
+    expectedUpdatedAt: result.updatedAt,
+    title: "Mise à jour des quais",
+  });
+  assert.equal(fake.all("articles")[0].publishedAt, publishedAt);
+  assert.equal(
+    (await article(reader, { slug: result.slug }))?.title,
+    "Mise à jour des quais"
+  );
+});
+
+test("a missing photo, bad signature, stale section or source cannot publish a draft", async () => {
+  const { fake, editor, photo } = await setup();
+  const { key } = await upload(editor, photo);
+  const id = await create(editor, story);
+  const form = {
+    ...draft(id),
+    heroMediaKey: key,
+    expectedUpdatedAt: Number(fake.all("articles")[0].updatedAt),
+    publish: true,
+  };
+  for (const change of [
+    { auto: true },
+    { expectedUpdatedAt: undefined },
+    { categorySlug: "archivee" },
+    { subCategorySlug: "leader" },
+    { authorSlug: "absent" },
+    { heroMediaKey: "absente" },
+    { galleryMediaKeys: ["indisponible"] },
+    { title: "  " },
+    {
+      resources: [
+        { kind: "source" as const, title: "Source", url: "javascript:void(0)" },
+      ],
+    },
+  ]) {
+    await assert.rejects(save(editor, { ...form, ...change }));
+    assert.equal(fake.all("articles")[0].status, "draft");
+    assert.equal(fake.all("articles")[0].updatedAt, form.expectedUpdatedAt);
+  }
+});
+
+test("an older tab cannot overwrite another editor’s changes on save or publish", async () => {
+  const { fake, editor, photo } = await setup();
+  const { key } = await upload(editor, photo);
+  const id = await create(editor, story);
+  const form = {
+    ...draft(id),
+    heroMediaKey: key,
+    expectedUpdatedAt: Number(fake.all("articles")[0].updatedAt),
+  };
+  await save(editor, { ...form, title: "Autre onglet", auto: true });
+  await assert.rejects(save(editor, { ...form, auto: true }), /autre version/);
+  await assert.rejects(
+    save(editor, { ...form, publish: true }),
+    /autre version/
+  );
+  assert.equal(fake.all("articles")[0].title, "Autre onglet");
+  assert.equal(fake.all("articles")[0].status, "draft");
+});
+
+test("the confirm button rechecks the session and section even after an accepted draft", async () => {
+  const { fake, editor, reader, photo } = await setup();
+  const { key } = await upload(editor, photo);
+  const id = await create(editor, story);
+  const fields = { ...draft(id), heroMediaKey: key };
+  const { updatedAt, slug } = await save(editor, { ...fields, auto: true });
+  const submit = { ...fields, expectedUpdatedAt: updatedAt, publish: true };
+  const expired = { ...editor, runQuery: async () => null };
+  await assert.rejects(save(expired, submit), /UNAUTHENTICATED/);
+  const profile = fake.all("users")[0];
+  await fake.db.patch(profile._id, {
+    roleSlug: "editeur",
+    sectionSlugs: ["tribune"],
+  });
+  await assert.rejects(save(editor, submit), /FORBIDDEN/);
+  await fake.db.patch(profile._id, { roleSlug: "lecteur" });
+  await assert.rejects(save(editor, submit), /FORBIDDEN/);
+  assert.equal(await article(reader, { slug }), null);
+  assert.equal(fake.all("articles")[0].updatedAt, updatedAt);
+});

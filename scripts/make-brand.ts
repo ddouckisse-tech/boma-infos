@@ -22,7 +22,7 @@ if (
 }
 
 /** The navy of the charter; the wordmark turns white on a navy ground. */
-const NAVY = "#0B1848";
+const NAVY = "#2A4055";
 /** The three dots keep the colours of the charter on every ground. */
 const dots = dimensions.dots
   .map(

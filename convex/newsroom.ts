@@ -1,5 +1,5 @@
 import { validateResources } from "../lib/editorial-links";
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import {
   mutation,
   query,
@@ -21,6 +21,7 @@ import {
 } from "./model/articleWrites";
 import {
   hasSharePhoto,
+  articleMediaKeys,
   SHARE_PHOTO_REQUIRED,
   countMissingAlt,
   syncArticleMedia,
@@ -636,7 +637,14 @@ async function publicationProblem(
   ctx: QueryCtx,
   article: Pick<
     Doc<"articles">,
-    "title" | "dek" | "body" | "heroMediaKey" | "galleryMediaKeys"
+    | "title"
+    | "dek"
+    | "body"
+    | "heroMediaKey"
+    | "galleryMediaKeys"
+    | "authorSlug"
+    | "categorySlug"
+    | "subCategorySlug"
   >
 ) {
   if (!article.title.trim()) return "Ajoutez un titre avant de publier.";
@@ -646,7 +654,55 @@ async function publicationProblem(
   if (plainText(article.body).trim().length < 200) {
     return "Le corps de l'article est trop court pour une publication.";
   }
-  return (await hasSharePhoto(ctx, article)) ? null : SHARE_PHOTO_REQUIRED;
+  const keys = articleMediaKeys(article);
+  if (!keys.size) return SHARE_PHOTO_REQUIRED;
+  // Validate every selected photo, including gallery items and video posters.
+  for (const key of keys) {
+    if (
+      !(await hasSharePhoto(ctx, {
+        heroMediaKey: key,
+        body: [],
+        galleryMediaKeys: [],
+      }))
+    )
+      return "Une photo est indisponible. Remplacez-la dans la médiathèque.";
+  }
+  return signatureOrSectionProblem(ctx, article);
+}
+
+function editorialError(message: string) {
+  return new ConvexError({ code: "EDITOR_VALIDATION", message });
+}
+
+async function signatureOrSectionProblem(
+  ctx: QueryCtx,
+  fields: {
+    categorySlug: string;
+    subCategorySlug?: string;
+    authorSlug: string;
+  }
+) {
+  const section = (slug: string) =>
+    ctx.db
+      .query("categories")
+      .withIndex("by_slug", (q) => q.eq("slug", slug))
+      .first();
+  const [category, sub, author] = await Promise.all([
+    section(fields.categorySlug),
+    fields.subCategorySlug ? section(fields.subCategorySlug) : null,
+    ctx.db
+      .query("authors")
+      .withIndex("by_slug", (q) => q.eq("slug", fields.authorSlug))
+      .first(),
+  ]);
+  if (!category?.isActive || category.parentSlug)
+    return "Choisissez une rubrique active.";
+  if (
+    fields.subCategorySlug &&
+    (!sub?.isActive || sub.parentSlug !== category.slug)
+  )
+    return "Sélectionnez une sous-rubrique de la rubrique choisie.";
+  return author ? null : "Choisissez une signature disponible.";
 }
 
 export const save = mutation({
@@ -667,6 +723,10 @@ export const save = mutation({
     tags: v.array(v.string()),
     slug: v.optional(v.string()),
     auto: v.optional(v.boolean()),
+    // Older clients may still save drafts without a revision. The editor always
+    // sends the exact revision whose text was loaded before the first change.
+    expectedUpdatedAt: v.optional(v.number()),
+    publish: v.optional(v.boolean()),
   },
   returns: v.object({ slug: v.string(), updatedAt: v.number() }),
   handler: async (ctx, args) => {
@@ -676,22 +736,55 @@ export const save = mutation({
     assertSection(viewer, row.categorySlug);
     assertSection(viewer, args.categorySlug);
 
-    if (row.status === "published" || row.status === "scheduled") {
+    if (args.publish && (args.auto || args.expectedUpdatedAt === undefined))
+      throw editorialError(
+        "Rouvrez l’aperçu pour confirmer cette publication."
+      );
+    if (
+      args.expectedUpdatedAt !== undefined &&
+      args.expectedUpdatedAt !== row.updatedAt
+    )
+      throw editorialError(
+        "Une autre version existe. Copiez vos modifications puis rechargez l’article pour les comparer."
+      );
+    const firstPublication = args.publish && row.status !== "published";
+    if (
+      args.publish ||
+      row.status === "published" ||
+      row.status === "scheduled"
+    ) {
       if (args.auto)
-        throw new Error(
+        throw editorialError(
           "Cet article est désormais publié ou programmé. Rechargez la page avant de le modifier."
         );
       if (!viewer.role.permissions.includes(PERMISSIONS.articlesPublish))
         throw accessError("FORBIDDEN");
       const problem = await publicationProblem(ctx, args);
-      if (problem) throw new Error(problem);
+      if (problem) throw editorialError(problem);
+    }
+
+    let resources = args.resources;
+    if (resources) {
+      try {
+        resources = validateResources(resources);
+      } catch (error) {
+        throw editorialError(
+          error instanceof Error
+            ? error.message
+            : "Vérifiez les liens de l’article."
+        );
+      }
     }
 
     await snapshot(
       ctx,
       row,
       viewer,
-      args.auto ? "Enregistrement automatique" : "Enregistrement"
+      firstPublication
+        ? "Avant publication"
+        : args.auto
+          ? "Enregistrement automatique"
+          : "Enregistrement"
     );
 
     const title = args.title.trim() || row.title;
@@ -699,9 +792,13 @@ export const save = mutation({
       args.slug && args.slug !== row.slug
         ? await uniqueSlug(ctx, args.slug, args.id)
         : row.slug;
-    const now = Date.now();
+    const now = Math.max(Date.now(), row.updatedAt + 1);
 
+    // One transaction for the reviewed text, publication, counts and photos.
     await patchArticle(ctx, row, {
+      ...(firstPublication
+        ? { status: "published" as const, publishedAt: Date.now() }
+        : {}),
       title,
       slug,
       dek: args.dek,
@@ -711,9 +808,7 @@ export const save = mutation({
       authorSlug: args.authorSlug,
       heroMediaKey: args.heroMediaKey || undefined,
       galleryMediaKeys: args.galleryMediaKeys,
-      ...(args.resources !== undefined
-        ? { resources: validateResources(args.resources) }
-        : {}),
+      ...(resources !== undefined ? { resources } : {}),
       keyPoints: args.keyPoints.filter((point) => point.trim() !== ""),
       seo: args.seo,
       feature: args.feature,
@@ -728,7 +823,7 @@ export const save = mutation({
       await recordAudit(
         ctx,
         viewer,
-        "article.update",
+        firstPublication ? "article.publish" : "article.update",
         "article",
         args.id,
         title
@@ -755,11 +850,11 @@ export const setStatus = mutation({
       status === "scheduled" &&
       (!publishAt || !Number.isFinite(publishAt) || publishAt <= Date.now())
     ) {
-      throw new Error("Choisissez une date de publication à venir.");
+      throw editorialError("Choisissez une date de publication à venir.");
     }
     if (status === "published" || status === "scheduled") {
       const problem = await publicationProblem(ctx, row);
-      if (problem) throw new Error(problem);
+      if (problem) throw editorialError(problem);
     }
 
     await snapshot(ctx, row, viewer, `Passage en « ${status} »`);
@@ -767,7 +862,7 @@ export const setStatus = mutation({
     const now = Date.now();
     await patchArticle(ctx, row, {
       status,
-      updatedAt: now,
+      updatedAt: Math.max(now, row.updatedAt + 1),
       publishedAt:
         status === "published"
           ? (publishAt ?? now)
@@ -799,7 +894,7 @@ export const setStatusMany = mutation({
   handler: async (ctx, { ids, status }) => {
     const viewer = await requirePermission(ctx, PERMISSIONS.articlesPublish);
     if (status === "scheduled")
-      throw new Error("Programmez chaque article depuis son éditeur.");
+      throw editorialError("Programmez chaque article depuis son éditeur.");
     let done = 0;
     for (const id of [...new Set(ids)].slice(0, 50)) {
       const row = await ctx.db.get(id);
@@ -817,7 +912,7 @@ export const setStatusMany = mutation({
       const now = Date.now();
       await patchArticle(ctx, row, {
         status,
-        updatedAt: now,
+        updatedAt: Math.max(now, row.updatedAt + 1),
         publishedAt: status === "published" ? now : row.publishedAt,
       });
       await recordAudit(
@@ -843,7 +938,7 @@ export const remove = mutation({
     if (!row) return null;
     assertSection(viewer, row.categorySlug);
     if (row.status === "published") {
-      throw new Error("Dépubliez l'article avant de le supprimer.");
+      throw editorialError("Dépubliez l'article avant de le supprimer.");
     }
     await deleteArticle(ctx, row);
     await syncArticleMedia(ctx, id, null);
@@ -878,8 +973,11 @@ export const restoreVersion = mutation({
     if (article.status === "published" || article.status === "scheduled") {
       if (!viewer.role.permissions.includes(PERMISSIONS.articlesPublish))
         throw accessError("FORBIDDEN");
-      const problem = await publicationProblem(ctx, restored);
-      if (problem) throw new Error(problem);
+      const problem = await publicationProblem(ctx, {
+        ...article,
+        ...restored,
+      });
+      if (problem) throw editorialError(problem);
     }
 
     await snapshot(ctx, article, viewer, "Avant restauration");
@@ -892,7 +990,7 @@ export const restoreVersion = mutation({
         article.tags,
         version.body
       ),
-      updatedAt: Date.now(),
+      updatedAt: Math.max(Date.now(), article.updatedAt + 1),
     });
     await syncArticleMedia(ctx, article._id);
     await recordAudit(
@@ -943,6 +1041,7 @@ export const editorOptions = query({
 
     return {
       categories: categories
+        .filter((row) => row.isActive)
         .sort((a, b) => a.order - b.order)
         .map((row) => ({
           slug: row.slug,

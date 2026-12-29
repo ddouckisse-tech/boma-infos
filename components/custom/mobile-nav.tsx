@@ -1,186 +1,353 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  ChevronDown,
-  Menu,
-  House,
-  Radio,
-  Images,
   Bookmark,
+  ChevronDown,
+  ChevronRight,
+  House,
+  Images,
+  LayoutGrid,
+  Radio,
+  Search,
+  Type,
+  UserRound,
 } from "lucide-react";
 import { CloseButton } from "@/components/custom/close-button";
+import { LocaleToggle } from "@/components/custom/locale-toggle";
 import { Modal } from "@/components/custom/modal";
+import { ThemeToggle } from "@/components/custom/theme-toggle";
 import { usePreferences } from "@/components/providers/preferences-provider";
 import { categoryLabel, navigationLabel } from "@/lib/i18n";
 import { sectionHref, subSectionHref, type Section } from "@/lib/navigation";
+import { READER_SIZE_KEY } from "@/lib/preferences";
 
-/**
- * Drawer navigation, shown below the `lg` breakpoint.
- *
- * Two Radix primitives are deliberately absent. The drawer is a native
- * `<dialog>` (see `components/custom/modal.tsx`) and the sub-sections
- * collapse into native `<details>`: the browser already implements both
- * patterns — modality, focus trap, Escape, `aria-expanded` — and dropping
- * the primitives takes their runtime off every page of the site (CDC §5.4).
- * The sections stay reachable without scrolling on a 320 px screen.
- */
-export function MobileNav({
-  sections,
-  pages,
-}: {
+type Sheet = "sections" | "account";
+type Props = {
   sections: readonly Section[];
   pages: readonly { label: string; href: string }[];
-}) {
+};
+
+/** Le sous-menu suit le journal. Seuls les cinq accès du bas restent fixes. */
+export function MobileNav(props: Props) {
   const path = usePathname();
-  const [open, setOpen] = useState(false);
+  return <Navigation key={path} path={path} {...props} />;
+}
+
+function Navigation({ sections, pages, path }: Props & { path: string }) {
   const { locale } = usePreferences();
-  const english = locale === "en";
+  const en = locale === "en";
+  const [panel, setPanel] = useState<Sheet | null>(null);
+  const [expanded, setExpanded] = useState("");
+  const [large, setLarge] = useState(false);
+  const rail = useRef<HTMLElement>(null);
+  const active = sections.find(
+    (section) =>
+      path === sectionHref(section.slug) ||
+      path.startsWith(sectionHref(section.slug) + "/")
+  );
+  const inSections = !!active || path === "/en-images";
+  const topics = en ? "Sections" : "Rubriques";
+  const account = en ? "Account" : "Compte";
+  const close = () => setPanel(null);
 
-  const leafLink =
-    "flex min-h-11 items-center rounded-xs px-4 type-small text-muted-foreground hover:bg-surface-muted hover:text-foreground";
+  useEffect(() => {
+    // Recentrer uniquement le défilement horizontal. Ne pas déplacer la page.
+    const strip = rail.current;
+    const tab = strip?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (strip && tab)
+      strip.scrollLeft =
+        tab.getBoundingClientRect().left -
+        strip.getBoundingClientRect().left +
+        strip.scrollLeft -
+        (strip.clientWidth - tab.offsetWidth) / 2;
+    const desktop = window.matchMedia("(min-width: 64rem)");
+    const resize = () => {
+      if (desktop.matches) setPanel(null);
+    };
+    desktop.addEventListener("change", resize);
+    return () => desktop.removeEventListener("change", resize);
+  }, [path, active?.slug]);
 
-  const close = () => setOpen(false);
-
+  const open = (sheet: Sheet) => {
+    setExpanded(active?.slug ?? "");
+    setLarge(document.documentElement.dataset.readerSize === "large");
+    setPanel(sheet);
+  };
+  const changeSize = () => {
+    const size = large ? "standard" : "large";
+    document.documentElement.dataset.readerSize = size;
+    setLarge(!large);
+    try {
+      localStorage.setItem(READER_SIZE_KEY, size);
+    } catch {
+      /* Le réglage reste actif dans cet onglet. */
+    }
+  };
+  const search = (
+    <Link
+      className="reader-row"
+      prefetch={false}
+      href={"/recherche?lang=" + locale}
+      onClick={close}
+    >
+      <Search aria-hidden="true" size={18} />
+      {en ? "Search" : "Rechercher"}
+      <ChevronRight aria-hidden="true" size={16} />
+    </Link>
+  );
   return (
     <>
+      {sections.length > 0 && (
+        <nav
+          ref={rail}
+          aria-label={en ? "Main sections" : "Rubriques principales"}
+          className="journal-quick-nav lg:hidden"
+        >
+          <Link
+            className="front-tab"
+            href="/"
+            prefetch={false}
+            aria-current={path === "/" ? "page" : undefined}
+          >
+            {en ? "Home" : "À la une"}
+          </Link>
+          {sections.map((s) => (
+            <Link
+              className="front-tab"
+              key={s.slug}
+              href={sectionHref(s.slug)}
+              prefetch={false}
+              aria-current={active === s ? "page" : undefined}
+            >
+              {categoryLabel(locale, s.slug, s.label)}
+            </Link>
+          ))}
+        </nav>
+      )}
       <nav
-        aria-label={english ? "Quick access" : "Accès rapide"}
+        aria-label={en ? "Quick access" : "Accès rapide"}
         className="reader-dock lg:hidden"
       >
-        {(
-          [
-            ["/", "La une", "Home", House],
-            ["/fil", "Le fil", "Latest", Radio],
-            ["/en-images", "Médias", "Media", Images],
-            ["/favoris", "Favoris", "Saved", Bookmark],
-          ] as const
-        ).map(([url, fr, en, Icon]) => (
-          <Link
-            key={url}
-            href={url}
-            prefetch={false}
-            aria-current={path === url ? "page" : undefined}
-          >
-            <Icon aria-hidden="true" size={21} />
-            {english ? en : fr}
-          </Link>
-        ))}
+        <Link
+          href="/"
+          prefetch={false}
+          aria-current={path === "/" ? "page" : undefined}
+        >
+          <House aria-hidden="true" size={20} />
+          {en ? "Home" : "La une"}
+        </Link>
+        <Link
+          href="/fil"
+          prefetch={false}
+          aria-current={path === "/fil" ? "page" : undefined}
+        >
+          <Radio aria-hidden="true" size={20} />
+          {en ? "Latest" : "Le fil"}
+        </Link>
         <button
           type="button"
-          onClick={() => setOpen(true)}
-          aria-expanded={open}
+          aria-expanded={panel === "sections"}
           aria-haspopup="dialog"
+          aria-current={inSections ? "true" : undefined}
+          onClick={() => open("sections")}
         >
-          <Menu aria-hidden="true" size={21} />
-          Menu
+          <LayoutGrid aria-hidden="true" size={20} />
+          {topics}
+        </button>
+        <Link
+          href="/favoris"
+          prefetch={false}
+          aria-current={path === "/favoris" ? "page" : undefined}
+        >
+          <Bookmark aria-hidden="true" size={20} />
+          {en ? "Saved" : "Favoris"}
+        </Link>
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          aria-expanded={panel === "account"}
+          onClick={() => open("account")}
+        >
+          <UserRound aria-hidden="true" size={20} />
+          {account}
         </button>
       </nav>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        aria-expanded={open}
-        aria-haspopup="dialog"
-        className="journal-control inline-flex items-center justify-center rounded-md border border-border text-foreground transition-colors touch-target hover:bg-surface-muted lg:hidden"
-      >
-        <Menu aria-hidden="true" className="size-5" />
-        <span className="sr-only">
-          {english ? "Open navigation menu" : "Ouvrir le menu de navigation"}
-        </span>
-      </button>
-
       <Modal
-        open={open}
+        variant="panel"
+        className="reader-sheet"
+        open={panel !== null}
         onClose={close}
-        label={english ? "Navigation menu" : "Menu de navigation"}
-        variant="drawer"
-        className="pb-[env(safe-area-inset-bottom)]"
+        label={panel === "sections" ? topics : account}
       >
-        <div className="flex items-center justify-between gap-4 border-b border-border p-4">
-          <div className="min-w-0">
-            <p className="font-display type-h3">Navigation</p>
+        <div className="reader-sheet__body">
+          <div className="reader-sheet__title">
+            <h2>{panel === "sections" ? topics : account}</h2>
+            <CloseButton onClick={close} />
           </div>
-          <CloseButton onClick={close} />
-        </div>
-
-        <nav
-          aria-label={english ? "Main navigation" : "Navigation principale"}
-          className="p-2"
-        >
-          <ul className="flex flex-col">
-            {sections.map((section) =>
-              section.children.length > 0 ? (
-                <li key={section.slug} className="border-b border-border">
-                  <details className="group/section">
-                    <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-2 font-display type-body font-semibold [&::-webkit-details-marker]:hidden">
-                      {categoryLabel(locale, section.slug, section.label)}
-                      <ChevronDown
-                        aria-hidden="true"
-                        className="size-4 shrink-0 transition-transform group-open/section:rotate-180"
-                      />
-                    </summary>
-                    <ul className="flex flex-col pb-2">
-                      <li>
+          {panel === "sections" && (
+            <nav aria-label={topics}>
+              <div className="reader-shortcuts">
+                {search}
+                <Link
+                  className="reader-row"
+                  href="/en-images"
+                  prefetch={false}
+                  onClick={close}
+                  aria-current={path === "/en-images" ? "page" : undefined}
+                >
+                  <Images aria-hidden="true" size={18} />
+                  {en ? "Media" : "Médias"}
+                  <ChevronRight aria-hidden="true" size={16} />
+                </Link>
+              </div>
+              <div className="reader-topics">
+                {sections.map((section) => {
+                  const label = categoryLabel(
+                    locale,
+                    section.slug,
+                    section.label
+                  );
+                  const showing = expanded === section.slug;
+                  return (
+                    <div
+                      key={section.slug}
+                      className="reader-topic"
+                      data-open={showing}
+                    >
+                      <div>
                         <Link
+                          prefetch={false}
                           href={sectionHref(section.slug)}
                           onClick={close}
-                          className="flex min-h-11 items-center rounded-xs px-4 type-small font-semibold text-accent hover:bg-surface-muted"
+                          aria-current={active === section ? "page" : undefined}
                         >
-                          {english ? "View full section" : "Toute la rubrique"}
+                          {label}
                         </Link>
-                      </li>
-                      {section.children.map((child) => (
-                        <li key={child.slug}>
-                          <Link
-                            href={subSectionHref(section.slug, child.slug)}
-                            onClick={close}
-                            className={leafLink}
+                        {section.children.length > 0 && (
+                          <button
+                            type="button"
+                            aria-label={
+                              (en ? "Subsections of " : "Sous-rubriques de ") +
+                              label
+                            }
+                            aria-expanded={showing}
+                            onClick={() =>
+                              setExpanded(showing ? "" : section.slug)
+                            }
                           >
-                            {categoryLabel(locale, child.slug, child.label)}
-                          </Link>
-                        </li>
-                      ))}
-                    </ul>
-                  </details>
-                </li>
-              ) : (
-                <li key={section.slug} className="border-b border-border">
+                            <ChevronDown size={16} aria-hidden="true" />
+                          </button>
+                        )}
+                      </div>
+                      {showing && section.children.length > 0 && (
+                        <div className="reader-children">
+                          {section.children.map((child) => {
+                            const href = subSectionHref(
+                              section.slug,
+                              child.slug
+                            );
+                            return (
+                              <Link
+                                key={href}
+                                href={href}
+                                aria-current={
+                                  path === href ? "page" : undefined
+                                }
+                                onClick={close}
+                                prefetch={false}
+                              >
+                                {categoryLabel(locale, child.slug, child.label)}
+                              </Link>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="reader-links">
+                {pages.map((page) => (
                   <Link
-                    href={sectionHref(section.slug)}
+                    key={page.href}
+                    prefetch={false}
+                    href={page.href}
                     onClick={close}
-                    className="flex min-h-11 items-center px-2 font-display type-body font-semibold hover:bg-surface-muted"
                   >
-                    {categoryLabel(locale, section.slug, section.label)}
+                    {navigationLabel(locale, page.href, page.label)}
                   </Link>
-                </li>
-              )
-            )}
-          </ul>
-
-          <ul className="mt-2 flex flex-col">
-            {pages.map((page) => (
-              <li key={page.href}>
-                <Link href={page.href} onClick={close} className={leafLink}>
-                  {navigationLabel(locale, page.href, page.label)}
-                </Link>
-              </li>
-            ))}
-            <li>
-              <Link href="/newsletter" onClick={close} className={leafLink}>
+                ))}
+              </div>
+            </nav>
+          )}
+          {panel === "account" && (
+            <div>
+              <Link
+                className="reader-row"
+                href="/compte"
+                prefetch={false}
+                onClick={close}
+              >
+                <UserRound size={18} aria-hidden="true" />
+                {en ? "My profile" : "Mon profil"}
+                <ChevronRight size={16} aria-hidden="true" />
+              </Link>
+              <Link
+                className="reader-row"
+                href="/favoris"
+                prefetch={false}
+                onClick={close}
+              >
+                <Bookmark size={18} aria-hidden="true" />
+                {en ? "Saved articles" : "Mes favoris"}
+                <ChevronRight size={16} aria-hidden="true" />
+              </Link>
+              <div className="reader-row">
+                {en ? "Appearance" : "Apparence"}
+                <ThemeToggle compact />
+              </div>
+              <button
+                type="button"
+                className="reader-row"
+                aria-pressed={large}
+                onClick={changeSize}
+              >
+                <Type size={18} aria-hidden="true" />
+                {en ? "Text size" : "Taille du texte"}
+                <span>{large ? (en ? "Large" : "Grande") : "Standard"}</span>
+              </button>
+              <div className="reader-row">
+                {en ? "Language" : "Langue"}
+                <LocaleToggle />
+              </div>
+              {search}
+              <Link
+                className="reader-row"
+                prefetch={false}
+                href="/newsletter"
+                onClick={close}
+              >
                 Newsletter
+                <ChevronRight size={16} aria-hidden="true" />
               </Link>
-            </li>
-            <li className="sm:hidden">
-              <Link href="/connexion" onClick={close} className={leafLink}>
-                {english
-                  ? "Sign in and company workspace"
-                  : "Connexion et espace entreprise"}
-              </Link>
-            </li>
-          </ul>
-        </nav>
+              <div className="reader-links">
+                <Link href="/connexion" prefetch={false} onClick={close}>
+                  {en ? "Sign in" : "Se connecter"}
+                </Link>
+                <Link
+                  href="/inscription-entreprise"
+                  prefetch={false}
+                  onClick={close}
+                >
+                  {en ? "Register a company" : "Inscription entreprise"}
+                </Link>
+              </div>
+            </div>
+          )}
+        </div>
       </Modal>
     </>
   );

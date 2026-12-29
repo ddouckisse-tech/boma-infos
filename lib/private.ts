@@ -127,6 +127,18 @@ const APPLICATION_MESSAGE_EN: Record<string, string> = {
 
 /** Pulls a safe sentence out of a Convex error, whatever its shape. */
 export function humanError(error: unknown, locale: "fr" | "en" = "fr"): string {
+  if (typeof error === "object" && error !== null && "data" in error) {
+    const data = error.data;
+    if (
+      data &&
+      typeof data === "object" &&
+      "code" in data &&
+      (data.code === "EDITOR_VALIDATION" || data.code === "MEDIA_VALIDATION") &&
+      "message" in data &&
+      typeof data.message === "string"
+    )
+      return data.message;
+  }
   const raw =
     typeof error === "object" && error !== null && "data" in error
       ? String((error as { data: unknown }).data ?? "")
@@ -140,6 +152,18 @@ export function humanError(error: unknown, locale: "fr" | "en" = "fr"): string {
     if (message.includes(code)) {
       return locale === "en" ? ACCESS_MESSAGE_EN[code] : sentence;
     }
+  }
+  if (
+    /\[CONVEX|Server Error|Called by client|ArgumentValidationError/i.test(
+      message
+    )
+  ) {
+    const ref = /\[Request ID: ([a-f0-9]+)\]/i.exec(message)?.[1];
+    const hint =
+      locale === "en"
+        ? "The operation could not be confirmed. Check its status before trying again."
+        : "Opération non confirmée. Vérifiez son état avant de réessayer.";
+    return hint + (ref ? " (réf. " + ref + ")" : "");
   }
   // Convex préfixe les erreurs applicatives ; on ne montre que la phrase.
   const applicative = /Uncaught Error:\s*([^\n]+)/.exec(message);

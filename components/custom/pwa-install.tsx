@@ -129,7 +129,7 @@ export function PwaInstallInvitation() {
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         className="boma-pwa-brand"
-        src="/icons/apple-touch-icon.png?v=boma-1"
+        src="/icons/apple-touch-icon.png?v=boma-2"
         width={48}
         height={48}
         alt=""

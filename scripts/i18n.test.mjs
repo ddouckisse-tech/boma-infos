@@ -145,7 +145,7 @@ describe("interface locale", () => {
 });
 
 describe("masthead controls", () => {
-  test("keeps the hamburger last and removes theme controls from drawers", () => {
+  test("keeps search and theme up top, and moves mobile navigation into the dock", () => {
     const header = readFileSync("components/custom/header.tsx", "utf8");
     const mobile = readFileSync("components/custom/mobile-nav.tsx", "utf8");
     const privateShell = readFileSync(
@@ -158,7 +158,25 @@ describe("masthead controls", () => {
     expect(header.indexOf("<LocaleToggle")).toBeLessThan(
       header.indexOf("<MobileNav")
     );
-    expect(mobile).not.toContain("ThemeToggle");
+    expect(header).toContain("lg:sticky");
+    expect(header).toContain("hidden lg:contents");
+    expect(mobile).not.toContain("Ouvrir le menu de navigation");
+    const start = mobile.indexOf('className="reader-dock');
+    expect(start).toBeGreaterThan(0);
+    const dock = mobile.slice(start, mobile.indexOf("</nav>", start));
+    expect(dock.match(/<(?:Link|button)\b/g)).toHaveLength(5);
+    expect(dock).toMatch(
+      /href="\/"[\s\S]*href="\/fil"[\s\S]*open\("sections"\)[\s\S]*href="\/favoris"[\s\S]*open\("account"\)/
+    );
+    const account = mobile.slice(mobile.indexOf('panel === "account" &&'));
+    expect(account).toContain("<ThemeToggle");
+    expect(account).toContain("<LocaleToggle");
+    expect(account).toContain('href="/connexion"');
+    expect(account).toContain("Taille du texte");
+    expect(mobile).toContain('href="/en-images"');
+    expect(mobile.replace(/\s/g, "")).toContain(
+      "subSectionHref(section.slug,child.slug)"
+    );
     expect(privateShell).not.toContain("<ThemeToggle labelled");
   });
 });

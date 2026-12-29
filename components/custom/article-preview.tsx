@@ -69,6 +69,7 @@ type PreviewArticle = {
 type Confirmation = {
   label: string;
   busy: boolean;
+  offline?: boolean;
   onConfirm: () => void;
 };
 
@@ -266,13 +267,18 @@ function PreviewContent({
           <ActionButton
             type="button"
             disabled={
+              confirmation.offline ||
               confirmation.busy ||
               loading ||
-              (keys.length > 0 && missing.length === keys.length)
+              missing.length > 0
             }
             onClick={confirmation.onConfirm}
           >
-            {confirmation.busy ? "Enregistrement…" : confirmation.label}
+            {confirmation.offline
+              ? "Reconnexion…"
+              : confirmation.busy
+                ? "Enregistrement…"
+                : confirmation.label}
           </ActionButton>
         </footer>
       )}

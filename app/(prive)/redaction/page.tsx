@@ -14,10 +14,10 @@ import {
   Inbox,
   LayoutDashboard,
   PenLine,
-  Plus,
+  Megaphone,
+  Zap,
   Sparkles,
   Star,
-  Zap,
 } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import { MISSING_ALT_CAP } from "@/convex/model/media";
@@ -55,16 +55,6 @@ type QuickAction = {
 const plural = (n: number, one: string, many: string) =>
   `${formatNumber(n)} ${n > 1 ? many : one}`;
 
-/**
- * Newsroom dashboard — CDC §4.4, task-first since 12/09/2026.
- *
- * The first thing on the screen is what needs doing, as a list of
- * sentences that lead where the work is: deposits to review, pieces
- * waiting for a second read, proposals from the agents, companies to
- * validate, pictures without alternative text, no lead article. Then the
- * three things the newsroom posts, one tap each. The figures and the
- * audience come after — they are context, not tasks.
- */
 export default function NewsroomDashboard() {
   const { isAuthenticated } = useConvexAuth();
   const viewer = useQuery(api.accounts.me, isAuthenticated ? {} : "skip");
@@ -80,30 +70,6 @@ export default function NewsroomDashboard() {
       icon={LayoutDashboard}
       eyebrow={today.format(new Date())}
       title={viewer ? `Bonjour ${firstNameOf(viewer.name)}` : "Tableau de bord"}
-      description="Voici où en est le journal, et ce qui vous attend."
-      actions={
-        <>
-          {can("settings:manage") && (
-            <Link
-              href="/redaction/flash-info"
-              className="inline-flex items-center gap-1.5 rounded-md bg-[#ff995f] px-3 type-small font-bold text-[#171e2a] touch-target hover:opacity-90"
-            >
-              <Zap aria-hidden="true" size={16} fill="currentColor" /> Flash
-              info
-            </Link>
-          )}
-          {canWrite && (
-            <button
-              type="button"
-              onClick={() => setCreating("article")}
-              className="inline-flex items-center gap-2 rounded-md bg-primary px-4 type-small font-semibold text-primary-foreground transition-opacity touch-target hover:opacity-90"
-            >
-              <Plus aria-hidden="true" className="size-4" />
-              Nouveau contenu
-            </button>
-          )}
-        </>
-      }
     />
   );
 
@@ -187,13 +153,13 @@ export default function NewsroomDashboard() {
   if (canWrite) {
     actions.push({
       icon: FileText,
-      label: "Écrire un article",
+      label: "Nouvel article",
       hint: "Un brouillon s'ouvre tout de suite.",
       kind: "article",
     });
     actions.push({
       icon: PenLine,
-      label: "Écrire un éditorial",
+      label: "Éditorial",
       hint: "Dans la rubrique Éditorial.",
       kind: "editorial",
     });
@@ -201,7 +167,7 @@ export default function NewsroomDashboard() {
   if (can("media:write")) {
     actions.push({
       icon: Images,
-      label: "Ajouter des images",
+      label: "Images",
       hint: "Depuis votre téléphone ou votre ordinateur.",
       href: "/redaction/medias?ajouter=1",
     });
@@ -209,15 +175,85 @@ export default function NewsroomDashboard() {
   if (can("submissions:review")) {
     actions.push({
       icon: Inbox,
-      label: "Relire les dépôts",
+      label: "Dépôts",
       hint: "Les actualités des partenaires.",
       href: "/redaction/depots",
     });
   }
 
+  if (can("settings:manage")) {
+    actions.push(
+      {
+        icon: Zap,
+        label: "Flash info",
+        hint: "Ajouter et classer les titres du bandeau.",
+        href: "/redaction/flash-info",
+      },
+      {
+        icon: Megaphone,
+        label: "Publicités",
+        hint: "Gérer les campagnes et leur diffusion.",
+        href: "/redaction/publicites",
+      }
+    );
+  }
   return (
     <>
       {header}
+
+      {actions.length > 0 && (
+        <section aria-labelledby="publier" className="mb-6">
+          <h2 id="publier" className="sr-only">
+            Accès rapides
+          </h2>
+          <ul className="grid grid-cols-2 gap-2 lg:grid-cols-3">
+            {actions.map((action) => {
+              const Icon = action.icon;
+              const body = (
+                <>
+                  <span
+                    aria-hidden="true"
+                    className="inline-flex shrink-0 items-center justify-center text-accent group-hover:text-current"
+                  >
+                    <Icon className="size-5" />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block type-small font-semibold">
+                      {action.label}
+                    </span>
+                    <span className="hidden text-xs text-muted-foreground xl:block">
+                      {action.hint}
+                    </span>
+                  </span>
+                </>
+              );
+              const className = cn(
+                "group flex min-h-14 h-full w-full items-center gap-2 p-3 text-start transition-colors sm:gap-3 sm:p-4",
+                "kind" in action && action.kind === "article"
+                  ? "bg-primary text-primary-foreground hover:opacity-90 [&_span]:text-current"
+                  : "bg-surface-muted hover:bg-accent-surface"
+              );
+              return (
+                <li key={action.label}>
+                  {"href" in action ? (
+                    <Link href={action.href} className={className}>
+                      {body}
+                    </Link>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setCreating(action.kind)}
+                      className={className}
+                    >
+                      {body}
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
 
       <section aria-labelledby="a-faire">
         <h2 id="a-faire" className="font-display type-h2">
@@ -297,73 +333,29 @@ export default function NewsroomDashboard() {
         )}
       </section>
 
-      {actions.length > 0 && (
-        <section aria-labelledby="publier" className="mt-8">
-          <h2 id="publier" className="font-display type-h2">
-            Publier
-          </h2>
-          <ul className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            {actions.map((action) => {
-              const Icon = action.icon;
-              const body = (
-                <>
-                  <span
-                    aria-hidden="true"
-                    className="inline-flex size-11 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground"
-                  >
-                    <Icon className="size-5" />
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block type-body font-semibold">
-                      {action.label}
-                    </span>
-                    <span className="block type-small text-muted-foreground">
-                      {action.hint}
-                    </span>
-                  </span>
-                </>
-              );
-              const className =
-                "flex w-full items-center gap-3 rounded-xl border border-border bg-card p-4 text-start transition-colors hover:border-foreground/40";
-              return (
-                <li key={action.label}>
-                  {"href" in action ? (
-                    <Link href={action.href} className={className}>
-                      {body}
-                    </Link>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setCreating(action.kind)}
-                      className={className}
-                    >
-                      {body}
-                    </button>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      )}
-
       <section aria-labelledby="etat" className="mt-8">
         <h2 id="etat" className="font-display type-h2">
           Le journal en chiffres
         </h2>
         <div className="mt-3 grid grid-cols-2 gap-3 xl:grid-cols-4">
-          <StatsTile label="Brouillons" value={data.counts.draft} />
+          <Link href="/redaction/articles?statut=draft">
+            <StatsTile label="Brouillons" value={data.counts.draft} />
+          </Link>
           <StatsTile
             label="En relecture"
             value={data.counts.inReview}
             tone={data.counts.inReview > 0 ? "warning" : "default"}
           />
-          <StatsTile label="Programmés" value={data.counts.scheduled} />
-          <StatsTile
-            label="Publiés"
-            value={data.counts.published}
-            tone="success"
-          />
+          <Link href="/redaction/articles?statut=scheduled">
+            <StatsTile label="Programmés" value={data.counts.scheduled} />
+          </Link>
+          <Link href="/redaction/articles?statut=published">
+            <StatsTile
+              label="Publiés"
+              value={data.counts.published}
+              tone="success"
+            />
+          </Link>
         </div>
       </section>
 

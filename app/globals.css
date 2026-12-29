@@ -110,7 +110,7 @@ article[data-edition="en"] .lc-en {
   --color-neutral-950: #070c1c;
 
   /* Couleurs fixes */
-  --color-brand-navy: #0b1848;
+  --color-brand-navy: #2a4055;
   --color-brand-gold: #f7c755; /* 1,58:1 sur blanc → jamais de texte sur blanc */
   --color-flag-green: #38aa75;
   --color-flag-yellow: #fcc546;
@@ -332,8 +332,8 @@ article[data-edition="en"] .lc-en {
    -------------------------------------------------------------------------- */
 @theme {
   --font-sans:
-    var(--font-manrope, Manrope), ui-sans-serif, system-ui, -apple-system,
-    "Segoe UI", sans-serif;
+    var(--font-jakarta, "Plus Jakarta Sans"), ui-sans-serif, system-ui,
+    -apple-system, "Segoe UI", sans-serif;
   --font-display: var(--font-sans);
   --font-emphasis: var(--font-display);
   --font-heading: var(--font-display);

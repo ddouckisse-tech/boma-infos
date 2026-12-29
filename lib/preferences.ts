@@ -13,6 +13,7 @@ export type ThemeChoice = "light" | "dark" | "system";
 export type ResolvedTheme = "light" | "dark";
 export type LocaleChoice = "fr" | "en";
 
+export const READER_SIZE_KEY = "bomainfos.reader-size";
 export const THEME_STORAGE_KEY = "bomainfos.theme";
 export const LOCALE_STORAGE_KEY = "bomainfos.locale";
 export const LOCALE_COOKIE = "bomainfos-locale";
@@ -55,6 +56,7 @@ d.classList.toggle("dark",r==="dark");
 d.dataset.themeChoice=t;
 d.dataset.theme=r;
 d.style.colorScheme=r;
+if(localStorage.getItem(${JSON.stringify(READER_SIZE_KEY)})==="large")d.dataset.readerSize="large";
 var l=localStorage.getItem(${JSON.stringify(LOCALE_STORAGE_KEY)});
 if(l!=="fr"&&l!=="en"){l=navigator.language&&navigator.language.toLowerCase().startsWith("en")?"en":"fr";}
 var p=window.location&&window.location.pathname;

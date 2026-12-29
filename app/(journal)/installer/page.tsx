@@ -112,7 +112,7 @@ export default function InstallPage() {
                 {/* The existing app icon is served directly, without a new image variant. */}
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
-                  src="/icons/apple-touch-icon.png?v=boma-1"
+                  src="/icons/apple-touch-icon.png?v=boma-2"
                   alt=""
                   width={180}
                   height={180}

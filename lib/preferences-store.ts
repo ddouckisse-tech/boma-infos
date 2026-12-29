@@ -54,8 +54,16 @@ const applyTheme = (choice: ThemeChoice): ResolvedTheme => {
   root.dataset.themeChoice = choice;
   root.dataset.theme = resolved;
   root.style.colorScheme = resolved;
+  updateBrowserChrome(resolved);
   return resolved;
 };
+
+function updateBrowserChrome(theme: ResolvedTheme) {
+  // Les deux requêtes média continuent à fonctionner en l’absence de script.
+  document.querySelectorAll?.('meta[name="theme-color"]').forEach((tag) => {
+    tag.setAttribute("content", theme === "dark" ? "#2a4055" : "#ffffff");
+  });
+}
 
 const readDom = (): PreferencesSnapshot => {
   const root = document.documentElement;
@@ -87,6 +95,10 @@ export const getSnapshot = (): PreferencesSnapshot => {
 };
 
 export const subscribe = (listener: () => void) => {
+  if (!listeners.size)
+    updateBrowserChrome(
+      document.documentElement.classList.contains("dark") ? "dark" : "light"
+    );
   listeners.add(listener);
   const media = window.matchMedia("(prefers-color-scheme: dark)");
   const onSystemChange = () => {

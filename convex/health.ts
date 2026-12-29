@@ -8,9 +8,14 @@ import { query } from "./_generated/server";
  */
 export const status = query({
   args: {},
-  returns: v.object({ ok: v.boolean(), serverTime: v.number() }),
+  returns: v.object({
+    ok: v.boolean(),
+    serverTime: v.number(),
+    atomicPublication: v.literal(true),
+  }),
   handler: async () => ({
     ok: true,
+    atomicPublication: true as const,
     // Server-side timestamp: if the value renders, the round trip worked.
     serverTime: Date.now(),
   }),

@@ -12,7 +12,12 @@ import { ResourceEditor } from "@/components/custom/resource-editor";
 import type { ArticleResource } from "@/convex/model/content";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useAction, useMutation, useQuery } from "convex/react";
+import {
+  useAction,
+  useMutation,
+  useQuery,
+  useConvexConnectionState,
+} from "convex/react";
 import {
   ArrowDown,
   ArrowUp,
@@ -151,7 +156,11 @@ function ArticleEditor({ articleId }: { articleId: Id<"articles"> }) {
   const [savedAt, setSavedAt] = useState(0);
   const [busy, setBusy] = useState(false);
   const [dirty, setDirty] = useState(false);
-  const [autoError, setAutoError] = useState(false);
+  const { isWebSocketConnected: online } = useConvexConnectionState();
+  const [problem, setProblem] = useState("");
+  const [pendingLink, setPendingLink] = useState(false);
+  const lastOwnSave = useRef(-1);
+  const acting = useRef(false);
   const [loadedStamp, setLoadedStamp] = useState(-1);
   const revision = useRef(0);
   const saveQueue = useRef<Promise<unknown>>(Promise.resolve());
@@ -170,6 +179,9 @@ function ArticleEditor({ articleId }: { articleId: Id<"articles"> }) {
   if (
     article &&
     !dirty &&
+    !preview &&
+    !busy &&
+    !pendingLink &&
     loadedStamp !== article.updatedAt &&
     article.updatedAt >= savedAt
   ) {
@@ -202,11 +214,15 @@ function ArticleEditor({ articleId }: { articleId: Id<"articles"> }) {
     (!manualSave || permissions.includes("articles:publish"));
   const canPublish = editable && permissions.includes("articles:publish");
   const persist = useCallback(
-    async (auto: boolean) => {
-      if (!form || !editable) return;
+    async (auto: boolean, publish = false) => {
+      if (!form || !editable)
+        throw new Error("Cet article est en lecture seule.");
       const savedRevision = revision.current;
-      const pendingSave = saveQueue.current.then(() =>
-        save({
+      const pendingSave = saveQueue.current.then(async () => {
+        // Une sauvegarde de ce même onglet peut déjà être en cours.
+        const saved = await save({
+          expectedUpdatedAt: Math.max(lastOwnSave.current, loadedStamp),
+          publish,
           id: articleId,
           title: form.title,
           dek: form.dek,
@@ -233,26 +249,38 @@ function ArticleEditor({ articleId }: { articleId: Id<"articles"> }) {
             .filter(Boolean),
           slug: form.slug,
           auto,
-        })
-      );
+        });
+        lastOwnSave.current = saved.updatedAt;
+        return saved;
+      });
       saveQueue.current = pendingSave.catch(() => undefined);
       const result = await pendingSave;
       setSavedAt(result.updatedAt);
-      setAutoError(false);
+      setProblem("");
       if (revision.current === savedRevision) setDirty(false);
       return result;
     },
-    [articleId, editable, form, save]
+    [articleId, editable, form, save, loadedStamp]
   );
 
   // Ne jamais appliquer une frappe directement à l’édition en ligne ou programmée.
   useEffect(() => {
-    if (!form || !dirty || busy || manualSave || !editable) return;
+    if (
+      !form ||
+      !dirty ||
+      busy ||
+      !online ||
+      preview ||
+      manualSave ||
+      !editable
+    )
+      return;
     const timer = setTimeout(() => {
-      void persist(true).catch(() => setAutoError(true));
+      if (!acting.current)
+        void persist(true).catch((error) => setProblem(humanError(error)));
     }, AUTOSAVE_MS);
     return () => clearTimeout(timer);
-  }, [form, dirty, busy, manualSave, editable, persist]);
+  }, [form, dirty, busy, online, preview, manualSave, editable, persist]);
 
   /**
    * Garde-fou de fermeture : l'enregistrement automatique attend quatre
@@ -260,7 +288,7 @@ function ArticleEditor({ articleId }: { articleId: Id<"articles"> }) {
    * l'onglet trois secondes trop tôt.
    */
   useEffect(() => {
-    if (!dirty && !busy) return;
+    if (!dirty && !busy && !pendingLink) return;
     if (canLeaveRef) {
       canLeaveRef.current = () => {
         if (busy) {
@@ -283,14 +311,14 @@ function ArticleEditor({ articleId }: { articleId: Id<"articles"> }) {
       if (canLeaveRef) canLeaveRef.current = () => true;
       window.removeEventListener("beforeunload", warn);
     };
-  }, [dirty, busy, canLeaveRef]);
+  }, [dirty, busy, pendingLink, canLeaveRef]);
 
   const update = <Key extends keyof NonNullable<typeof form>>(
     key: Key,
     value: NonNullable<typeof form>[Key]
   ) => {
     revision.current += 1;
-    setAutoError(false);
+    setProblem("");
     setDirty(true);
     setForm((current) => {
       if (!current) return current;
@@ -336,18 +364,39 @@ function ArticleEditor({ articleId }: { articleId: Id<"articles"> }) {
     update("galleryMediaKeys", next);
   };
   const checks = publicationChecks(form);
+  if (pendingLink)
+    checks.push({
+      target: "sources",
+      label: "Valider ou annuler le lien",
+      ready: false,
+    });
+  if (
+    !parents.some((c) => c.slug === form.categorySlug && c.allowed) ||
+    (form.subCategorySlug &&
+      !children.some((c) => c.slug === form.subCategorySlug)) ||
+    !options?.authors.some((a) => a.slug === form.authorSlug)
+  )
+    checks.push({
+      target: "publication",
+      label: options ? "Rubrique et signature" : "Chargement des rubriques…",
+      ready: false,
+    });
   const missing = checks.filter((check) => !check.ready);
   const ready = missing.length === 0;
   const act = async (task: () => Promise<unknown>, success: string) => {
+    if (acting.current || !online) return;
+    acting.current = true;
     setBusy(true);
+    setProblem("");
     try {
       await saveQueue.current;
       await task();
       toast.success(success);
     } catch (error) {
       setPreview(false);
-      toast.error(humanError(error));
+      setProblem(humanError(error));
     } finally {
+      acting.current = false;
       setBusy(false);
     }
   };
@@ -357,8 +406,9 @@ function ArticleEditor({ articleId }: { articleId: Id<"articles"> }) {
       const first = document.getElementById(missing[0].target);
       first?.scrollIntoView({ block: "start" });
       const control =
-        first?.querySelector<HTMLElement>("input:not([hidden]), textarea") ??
-        first?.querySelector<HTMLElement>("button:not(:disabled)");
+        first?.querySelector<HTMLElement>(
+          "input:not([hidden]), textarea, select"
+        ) ?? first?.querySelector<HTMLElement>("button:not(:disabled)");
       control?.focus({ preventScroll: true });
       toast.info(
         "À compléter avant publication — " +
@@ -370,11 +420,10 @@ function ArticleEditor({ articleId }: { articleId: Id<"articles"> }) {
   };
 
   const confirmPublication = () => {
-    if (!canPublish || busy || !ready) return;
+    if (!canPublish || busy || !ready || !online) return;
     void act(
       async () => {
-        if (dirty) await persist(false);
-        if (!published) await setStatus({ id: articleId, status: "published" });
+        await persist(false, true);
         setPreview(false);
       },
       published ? "Article mis à jour en ligne." : "Article publié."
@@ -405,8 +454,8 @@ function ArticleEditor({ articleId }: { articleId: Id<"articles"> }) {
         )}
       </div>
       <h1 className="sr-only">{form.title || "Sans titre"}</h1>
-      <div className="sticky top-[env(safe-area-inset-top)] z-20 mt-2 rounded-xl border border-border bg-background p-2 shadow-floating lg:top-20">
-        <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
+      <div className="sticky top-[env(safe-area-inset-top)] z-20 mt-2 bg-background py-2 lg:top-20">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           <ActionButton
             type="button"
             variant="outline"
@@ -422,7 +471,7 @@ function ArticleEditor({ articleId }: { articleId: Id<"articles"> }) {
               type="button"
               variant="outline"
               className="px-2 sm:px-4"
-              disabled={busy || !dirty}
+              disabled={!online || busy || !dirty || pendingLink}
               onClick={() => act(() => persist(false), "Article enregistré.")}
             >
               <Save aria-hidden="true" className="hidden size-4 sm:inline" />
@@ -432,8 +481,10 @@ function ArticleEditor({ articleId }: { articleId: Id<"articles"> }) {
           {canPublish && (
             <ActionButton
               type="button"
-              className="px-2 sm:ms-auto sm:px-4"
-              disabled={busy || (published && !dirty)}
+              className="ms-auto px-2 sm:px-4"
+              disabled={
+                !online || busy || (published && !dirty && !pendingLink)
+              }
               aria-haspopup="dialog"
               onClick={review}
             >
@@ -442,19 +493,43 @@ function ArticleEditor({ articleId }: { articleId: Id<"articles"> }) {
             </ActionButton>
           )}
         </div>
-        <p role="status" className="mt-1 px-1 text-xs text-muted-foreground">
-          {!editable
-            ? "Lecture seule"
-            : dirty
-              ? autoError
-                ? "Échec de la sauvegarde. Réessayez avec « Enregistrer »."
-                : manualSave
-                  ? "Modifications non enregistrées"
-                  : "Enregistrement en cours…"
-              : `Enregistré le ${formatDateTime(article.updatedAt)}`}
-          {article.status === "scheduled" &&
-            ` · Publication prévue le ${formatDateTime(article.publishedAt)}`}
-        </p>
+        {problem ? (
+          <p
+            role="alert"
+            className="mt-1 bg-destructive/10 p-2 type-small text-destructive"
+          >
+            {problem}
+          </p>
+        ) : (
+          <p role="status" className="mt-1 px-1 text-xs text-muted-foreground">
+            {!online ? (
+              busy ? (
+                "Connexion interrompue. Attendez la confirmation avant de quitter."
+              ) : (
+                "Hors ligne. Gardez cette page ouverte jusqu’à la reconnexion."
+              )
+            ) : busy ? (
+              "Enregistrement en cours…"
+            ) : !editable ? (
+              "Lecture seule"
+            ) : pendingLink ? (
+              <a href="#sources" className="underline">
+                Validez ou annulez le lien en attente
+              </a>
+            ) : dirty ? (
+              manualSave ? (
+                "Modifications non enregistrées"
+              ) : (
+                "Sauvegarde en attente…"
+              )
+            ) : (
+              "Enregistré le " +
+              formatDateTime(Math.max(savedAt, article.updatedAt))
+            )}
+            {article.status === "scheduled" &&
+              " · Publication prévue le " + formatDateTime(article.publishedAt)}
+          </p>
+        )}
       </div>
 
       <ArticlePreview
@@ -467,6 +542,7 @@ function ArticleEditor({ articleId }: { articleId: Id<"articles"> }) {
             ? {
                 label: published ? "Mettre en ligne" : "Publier maintenant",
                 busy,
+                offline: !online,
                 onConfirm: confirmPublication,
               }
             : undefined
@@ -488,7 +564,7 @@ function ArticleEditor({ articleId }: { articleId: Id<"articles"> }) {
 
       <nav
         aria-label="Sections de l’article"
-        className="mt-2 flex flex-wrap gap-x-4"
+        className="mt-2 flex gap-x-4 overflow-x-auto whitespace-nowrap"
       >
         {[
           ...(editable && !published
@@ -498,6 +574,7 @@ function ArticleEditor({ articleId }: { articleId: Id<"articles"> }) {
                 ["photo", "Photo"],
                 ["corps", "Texte"],
               ]),
+          ["sources", "Sources"],
           ["publication", "Rubrique et signature"],
           ["referencement", "Référencement"],
           ["suivi", "Versions et outils"],
@@ -515,7 +592,7 @@ function ArticleEditor({ articleId }: { articleId: Id<"articles"> }) {
       {editable && !published && (
         <nav
           aria-label="Préparation de la publication"
-          className="mb-3 flex flex-wrap items-center gap-x-3 rounded-lg border border-border bg-card px-3 py-1 type-small"
+          className="mb-3 flex items-center gap-x-3 overflow-x-auto bg-surface-muted px-3 type-small whitespace-nowrap"
         >
           <span className="font-semibold">
             {ready ? "Prêt pour la relecture" : "Avant de publier"}
@@ -685,6 +762,7 @@ function ArticleEditor({ articleId }: { articleId: Id<"articles"> }) {
                 />
               </div>
               <ResourceEditor
+                onPendingChange={setPendingLink}
                 value={form.resources}
                 onChange={(v) => update("resources", v)}
               />
@@ -947,7 +1025,9 @@ function ArticleEditor({ articleId }: { articleId: Id<"articles"> }) {
                   </div>
                   <button
                     type="button"
-                    disabled={busy || !editable || dirty}
+                    disabled={
+                      !online || busy || !editable || dirty || pendingLink
+                    }
                     onClick={() => {
                       if (
                         !window.confirm(
@@ -977,7 +1057,7 @@ function ArticleEditor({ articleId }: { articleId: Id<"articles"> }) {
                 <ActionButton
                   type="button"
                   variant="outline"
-                  disabled={busy}
+                  disabled={!online || busy || dirty || pendingLink}
                   onClick={() => {
                     if (
                       !window.confirm(
@@ -997,7 +1077,7 @@ function ArticleEditor({ articleId }: { articleId: Id<"articles"> }) {
                 <ActionButton
                   type="button"
                   variant="destructive"
-                  disabled={busy}
+                  disabled={!online || busy || dirty || pendingLink}
                   onClick={() => {
                     if (
                       !window.confirm("Supprimer définitivement cet article ?")

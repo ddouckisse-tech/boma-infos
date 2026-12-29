@@ -182,3 +182,20 @@ test("la galerie peut être enrichie, remplacée, retirée et réordonnée sans 
   assert.deepEqual(movePhoto(gallery, 1, 1), gallery);
   assert.deepEqual(gallery, ["port", "ville"]);
 });
+
+test("editor errors stay actionable, without disclosing Convex internals", async () => {
+  const { humanError } = await import("../lib/private");
+  for (const code of ["EDITOR_VALIDATION", "MEDIA_VALIDATION"])
+    assert.equal(
+      humanError({ data: { code, message: "Choisissez une rubrique." } }),
+      "Choisissez une rubrique."
+    );
+  assert.match(humanError({ data: "UNAUTHENTICATED" }), /session a expiré/);
+  const message = humanError(
+    new Error(
+      "[CONVEX M(newsroom:save)] [Request ID: 123abc] Server Error Called by client"
+    )
+  );
+  assert.match(message, /123abc/);
+  assert.doesNotMatch(message, /newsroom|CONVEX|Server Error|Called by client/);
+});

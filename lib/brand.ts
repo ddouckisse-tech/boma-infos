@@ -6,12 +6,12 @@
  * if they drift from `assets/brand/dimensions.json`.
  */
 export const BRAND_LOGO = {
-  width: 5194,
-  height: 1194,
-  sprite: "/brand/boma-infos.v1.svg",
-  light: "/brand/boma-infos-light.v1.svg",
-  dark: "/brand/boma-infos-dark.v1.svg",
-  social: "/brand/boma-infos-light.v1.png",
+  width: 1320,
+  height: 360,
+  sprite: "/brand/boma-infos.v2.svg",
+  light: "/brand/boma-infos-light.v2.svg",
+  dark: "/brand/boma-infos-dark.v2.svg",
+  social: "/brand/boma-infos-light.v2.png",
   socialWidth: 1120,
-  socialHeight: 257,
+  socialHeight: 305,
 } as const;

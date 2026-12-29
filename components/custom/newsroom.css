@@ -1,0 +1,130 @@
+/* Rédaction et administration partagent la même navigation, y compris les
+   dialogues natifs. Le portail entreprise et le journal ont leur propre palette. */
+[data-workspace="newsroom"] {
+  --background: #fff;
+  --surface-muted: #f3f3f5;
+  --surface-subtle: #f8f8fa;
+  --foreground: #1d1d1f;
+  --muted-foreground: #57575e;
+  --border: #dedee2;
+  --border-strong: #808086;
+  --primary: #185aa3;
+  --primary-foreground: #fff;
+  --accent: #14579c;
+  --accent-surface: #e6eff9;
+  --warning: #904300;
+
+  --card: var(--background);
+  --card-foreground: var(--foreground);
+  --popover: var(--background);
+  --popover-foreground: var(--foreground);
+  --muted: var(--surface-subtle);
+  --secondary: var(--surface-muted);
+  --secondary-foreground: var(--foreground);
+  --input: var(--border-strong);
+  --accent-foreground: var(--primary-foreground);
+  --info: var(--accent);
+  --ring: var(--accent);
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", sans-serif;
+  --font-display: var(--font-sans);
+  --font-heading: var(--font-sans);
+  --text-h1: clamp(1.55rem, 1.3rem + 1vw, 2.1rem);
+  --text-h2: clamp(1.22rem, 1.1rem + 0.55vw, 1.55rem);
+  --text-h3: clamp(1.05rem, 1rem + 0.3vw, 1.24rem);
+  font-family: var(--font-sans);
+  color: var(--foreground);
+}
+html.dark [data-workspace="newsroom"] {
+  --background: #242426;
+  --surface-muted: #161617;
+  --surface-subtle: #303033;
+  --foreground: #f5f5f7;
+  --muted-foreground: #c1c1c7;
+  --border: #414145;
+  --border-strong: #939398;
+  --primary: #90c6ff;
+  --primary-foreground: #102237;
+  --accent: #9acaff;
+  --accent-surface: #24384c;
+  --warning: #ffc478;
+}
+[data-workspace="newsroom"] :is(h1, h2, h3) {
+  font-weight: 700;
+  letter-spacing: -0.024em;
+  line-height: 1.22;
+}
+[data-workspace="newsroom"] > :is(header, nav) {
+  border: none;
+}
+[data-workspace="newsroom"] > header :is(a, button).border {
+  border-color: transparent;
+  background-color: var(--surface-muted);
+}
+[data-workspace="newsroom"]
+  > header
+  :is(a, button).border:is(:hover, [aria-current]) {
+  background-color: var(--accent-surface);
+  color: var(--accent);
+}
+[data-workspace="newsroom"] aside > .shadow-floating {
+  box-shadow: none;
+}
+/* Teinte douce pour la position actuelle, aplat franc pour la création. */
+[data-workspace="newsroom"] nav a[aria-current="page"].bg-primary {
+  --primary: var(--accent-surface);
+  --primary-foreground: var(--accent);
+}
+[data-workspace="newsroom"]
+  nav
+  :is(a[aria-current="page"], button[aria-expanded="true"]) {
+  font-weight: 700;
+}
+[data-workspace="newsroom"] > nav :is(a, button) {
+  font-size: 0.75rem;
+  gap: 0.25rem;
+  padding-block: 0.4rem;
+}
+[data-workspace="newsroom"] > nav button[aria-expanded="true"] {
+  color: var(--accent);
+  background: var(--accent-surface);
+}
+[data-workspace="newsroom"] :is(input, textarea, select) {
+  accent-color: var(--accent);
+}
+@media (width < 640px) {
+  [data-workspace="newsroom"] :is(input, textarea, select) {
+    font-size: max(1rem, 16px);
+  }
+  [data-workspace="newsroom"] main > header:has(h1) {
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+  }
+}
+
+/* Les raccourcis et les champs au clavier restent dégagés de la navigation. */
+[data-workspace="newsroom"]
+  main
+  :is(input, textarea, button, select, a, [contenteditable]) {
+  scroll-margin-block: 9.5rem calc(5rem + env(safe-area-inset-bottom));
+}
+[data-workspace="newsroom"]
+  main
+  :is(
+    nav[aria-label="Préparation de la publication"],
+    nav[aria-label="Sections de l’article"]
+  )
+  a {
+  flex-shrink: 0;
+  scroll-margin-inline: 0.5rem;
+}
+[data-workspace="newsroom"] main section[aria-labelledby="etat"] a:hover > div {
+  background: var(--accent-surface);
+}
+@media (width >= 1024px) {
+  [data-workspace="newsroom"]
+    main
+    :is(input, textarea, button, select, a, [contenteditable]) {
+    scroll-margin-block: 13rem 1rem;
+  }
+}

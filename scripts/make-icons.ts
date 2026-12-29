@@ -21,7 +21,7 @@ import dimensions from "../assets/brand/dimensions.json";
 
 const OUT_DIR = path.resolve(import.meta.dirname, "..", "public", "icons");
 
-const NAVY = "#0B1848";
+const NAVY = "#2A4055";
 const artwork = await readFile(
   path.resolve(import.meta.dirname, "..", "assets", "brand", "boma-infos.svg"),
   "utf8"

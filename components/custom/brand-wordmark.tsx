@@ -6,7 +6,7 @@ import { BRAND_LOGO } from "@/lib/brand";
 import { cx } from "@/lib/cx";
 
 /**
- * The wordmark of the charter: « BOMA » in the serif, « infos » in the sans,
+ * The wordmark of the charter: « BOMA » in bold Plus Jakarta Sans, « infos » in medium,
  * and the three dots — green, yellow, blue — above it.
  *
  * The letters and the dots are two fragments of one cached SVG request, so
