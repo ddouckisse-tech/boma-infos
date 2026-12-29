@@ -1,4 +1,13 @@
-import { announcementValidator } from "./model/content";
+import type { Doc } from "./_generated/dataModel";
+import type { MutationCtx, QueryCtx } from "./_generated/server";
+import { ConvexError } from "convex/values";
+import {
+  announcementValidator,
+  flashFeed,
+  flashItem,
+  type FlashFeed,
+  type FlashItem,
+} from "./model/content";
 import { safeEditorialUrl } from "../lib/editorial-links";
 import { slugify } from "./model/text";
 import { v } from "convex/values";
@@ -344,6 +353,176 @@ export const removeRedirect = mutation({
   },
 });
 
+async function siteSettings(ctx: QueryCtx) {
+  return ctx.db
+    .query("settings")
+    .withIndex("by_key", (q) => q.eq("key", "site"))
+    .unique();
+}
+
+// Existing installations keep their single announcement until the first edit.
+function currentFeed(site: Doc<"settings"> | null): FlashFeed {
+  if (site?.flashFeed) return site.flashFeed;
+  const old = site?.announcement;
+  return {
+    revision: 0,
+    enabled: old?.enabled ?? false,
+    items: old?.message.trim()
+      ? [{ message: old.message, href: old.href, enabled: old.enabled }]
+      : [],
+  };
+}
+
+function validateFeed(feed: FlashFeed): FlashFeed {
+  if (feed.items.length > 30)
+    throw new ConvexError("Limite de 30 flashs. Retirez les anciens titres.");
+  const seen = new Set<string>();
+  const items = feed.items.map((row, i) => {
+    const message = row.message.trim().replace(/\s+/gu, " ");
+    if (!message || message.length > 240)
+      throw new ConvexError(
+        `Flash ${i + 1} — indiquez un titre de 1 à 240 caractères.`
+      );
+    const key = message.normalize("NFC").toLowerCase();
+    if (seen.has(key))
+      throw new ConvexError(`Le flash ${i + 1} figure déjà dans la liste.`);
+    seen.add(key);
+    let href = row.href.trim();
+    if (href) {
+      try {
+        href = safeEditorialUrl(href);
+      } catch {
+        throw new ConvexError(
+          `Flash ${i + 1} — utilisez une adresse complète en https://.`
+        );
+      }
+    }
+    return { message, href, enabled: row.enabled };
+  });
+  return {
+    revision: feed.revision + 1,
+    enabled: feed.enabled && items.some((row) => row.enabled),
+    items,
+  };
+}
+
+async function storeFlash(
+  ctx: MutationCtx,
+  site: Doc<"settings"> | null,
+  feed: FlashFeed,
+  updatedBy: string
+) {
+  const first = feed.enabled
+    ? feed.items.find((item) => item.enabled)
+    : undefined;
+  const update = {
+    flashFeed: feed,
+    // Older versions of the journal can only display the first live title.
+    announcement: first ? { ...first, label: "Flash info" } : undefined,
+    updatedAt: Date.now(),
+    updatedBy,
+  };
+  if (site) await ctx.db.patch(site._id, update);
+  else
+    await ctx.db.insert("settings", {
+      ...DEFAULTS,
+      social: [...DEFAULTS.social],
+      ...update,
+    });
+}
+
+export const publicFlashFeed = query({
+  args: {},
+  returns: v.array(v.object({ message: v.string(), href: v.string() })),
+  handler: async (ctx) => {
+    const feed = currentFeed(await siteSettings(ctx));
+    return feed.enabled
+      ? feed.items
+          .filter((row) => row.enabled)
+          .map(({ message, href }) => ({ message, href }))
+      : [];
+  },
+});
+
+export const flashEditor = query({
+  args: {},
+  returns: flashFeed,
+  handler: async (ctx) => {
+    await requirePermission(ctx, PERMISSIONS.settingsManage);
+    return currentFeed(await siteSettings(ctx));
+  },
+});
+
+export const saveFlashFeed = mutation({
+  args: {
+    revision: v.number(),
+    enabled: v.boolean(),
+    items: v.array(flashItem),
+  },
+  returns: flashFeed,
+  handler: async (ctx, args) => {
+    const viewer = await requirePermission(ctx, PERMISSIONS.settingsManage);
+    const site = await siteSettings(ctx);
+    if (args.revision !== currentFeed(site).revision)
+      throw new ConvexError(
+        "Le bandeau a changé. Rechargez la liste avant de publier."
+      );
+    const feed = validateFeed(args);
+    await storeFlash(ctx, site, feed, viewer.name);
+    const count = feed.enabled
+      ? feed.items.filter((item) => item.enabled).length
+      : 0;
+    await recordAudit(
+      ctx,
+      viewer,
+      "settings.update",
+      "settings",
+      "site",
+      `Flash info — ${count} en ligne sur ${feed.items.length}`
+    );
+    return feed;
+  },
+});
+
+// One-time import via the Convex operator CLI. Never overwrite an editor's changes.
+export const initializeFlashFeed = internalMutation({
+  args: { titles: v.array(v.string()) },
+  returns: v.boolean(),
+  handler: async (ctx, { titles }) => {
+    const site = await siteSettings(ctx);
+    if (site?.flashFeed) return false;
+    if (!titles.length) throw new ConvexError("Aucun titre à importer.");
+    const items: FlashItem[] = titles.map((message) => ({
+      message,
+      href: "",
+      enabled: true,
+    }));
+    for (const old of currentFeed(site).items) {
+      if (
+        !items.some(
+          (row) =>
+            row.message.trim().toLowerCase() ===
+            old.message.trim().toLowerCase()
+        )
+      )
+        items.push(old);
+    }
+    const feed = validateFeed({ revision: 0, enabled: true, items });
+    await storeFlash(ctx, site, feed, "Import Flash info");
+    await ctx.db.insert("auditLog", {
+      at: Date.now(),
+      actorSubject: "-",
+      actorName: "Import Flash info",
+      actorRole: "système",
+      action: "settings.update",
+      targetType: "settings",
+      targetId: "site",
+      summary: `Flash info — import de ${titles.length} titres`,
+    });
+    return true;
+  },
+});
+
 export const publicAnnouncement = query({
   args: {},
   returns: v.union(v.null(), announcementValidator),
@@ -409,6 +588,10 @@ export const saveAnnouncement = mutation({
       .query("settings")
       .withIndex("by_key", (q) => q.eq("key", "site"))
       .unique();
+    if (site?.flashFeed)
+      throw new ConvexError(
+        "Le bandeau se gère désormais dans Flash info. Rechargez la rédaction."
+      );
     const update = {
       announcement,
       updatedAt: Date.now(),

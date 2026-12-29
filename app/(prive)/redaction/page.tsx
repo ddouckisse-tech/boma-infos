@@ -17,6 +17,7 @@ import {
   Plus,
   Sparkles,
   Star,
+  Zap,
 } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import { MISSING_ALT_CAP } from "@/convex/model/media";
@@ -81,16 +82,27 @@ export default function NewsroomDashboard() {
       title={viewer ? `Bonjour ${firstNameOf(viewer.name)}` : "Tableau de bord"}
       description="Voici où en est le journal, et ce qui vous attend."
       actions={
-        canWrite && (
-          <button
-            type="button"
-            onClick={() => setCreating("article")}
-            className="inline-flex items-center gap-2 rounded-md bg-primary px-4 type-small font-semibold text-primary-foreground transition-opacity touch-target hover:opacity-90"
-          >
-            <Plus aria-hidden="true" className="size-4" />
-            Nouveau contenu
-          </button>
-        )
+        <>
+          {can("settings:manage") && (
+            <Link
+              href="/redaction/flash-info"
+              className="inline-flex items-center gap-1.5 rounded-md bg-[#ff995f] px-3 type-small font-bold text-[#171e2a] touch-target hover:opacity-90"
+            >
+              <Zap aria-hidden="true" size={16} fill="currentColor" /> Flash
+              info
+            </Link>
+          )}
+          {canWrite && (
+            <button
+              type="button"
+              onClick={() => setCreating("article")}
+              className="inline-flex items-center gap-2 rounded-md bg-primary px-4 type-small font-semibold text-primary-foreground transition-opacity touch-target hover:opacity-90"
+            >
+              <Plus aria-hidden="true" className="size-4" />
+              Nouveau contenu
+            </button>
+          )}
+        </>
       }
     />
   );

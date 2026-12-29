@@ -22,6 +22,7 @@ import {
   Tags,
   UserCog,
   UserRound,
+  Zap,
 } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import { authClient } from "@/lib/auth-client";
@@ -104,6 +105,14 @@ const NEWSROOM: Group[] = [
         hint: "Ajouter des images, légendes et crédits",
         icon: Images,
         permission: "media:write",
+      },
+      {
+        href: "/redaction/flash-info",
+        label: "Flash info",
+        short: "Flash",
+        hint: "Ajouter et classer les titres du bandeau",
+        icon: Zap,
+        permission: "settings:manage",
       },
     ],
   },

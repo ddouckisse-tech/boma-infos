@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { Users, Megaphone } from "lucide-react";
@@ -12,12 +13,10 @@ const input =
 export function EditorialSettings() {
   const data = useQuery(api.settings.editorialSettings, {});
   const byline = useMutation(api.settings.saveByline);
-  const announce = useMutation(api.settings.saveAnnouncement);
   const [selected, select] = useState("");
   const [pending, setPending] = useState(false);
-  if (!data) return <p>Chargement des signatures et du bandeau…</p>;
+  if (!data) return <p>Chargement des signatures…</p>;
   const author = data.authors.find((a) => a.slug === selected);
-  const banner = data.announcement;
   return (
     <>
       <OfficeSection
@@ -104,74 +103,15 @@ export function EditorialSettings() {
       <OfficeSection
         id="bandeau"
         icon={Megaphone}
-        title="Bandeau d’annonce"
-        description="Sous le menu de la page d’accueil. La mise à jour apparaît au prochain rafraîchissement du journal."
+        title="Flash info"
+        description="Le bandeau d’annonce a son propre espace dans le menu Publier."
       >
-        <form
-          className="grid gap-4"
-          key={JSON.stringify(banner)}
-          onSubmit={async (e) => {
-            e.preventDefault();
-            const v = new FormData(e.currentTarget);
-            setPending(true);
-            try {
-              await announce({
-                announcement: {
-                  enabled: v.has("enabled"),
-                  label: String(v.get("label")),
-                  message: String(v.get("message")),
-                  href: String(v.get("href")),
-                },
-              });
-              toast.success("Bandeau enregistré.");
-            } catch (error) {
-              toast.error(humanError(error));
-            } finally {
-              setPending(false);
-            }
-          }}
+        <Link
+          href="/redaction/flash-info"
+          className="inline-flex items-center rounded-md bg-[#ff995f] px-4 type-small font-bold text-[#171e2a] touch-target"
         >
-          <label className="flex items-center gap-2">
-            <input
-              className="size-5"
-              type="checkbox"
-              name="enabled"
-              defaultChecked={banner?.enabled}
-            />
-            Afficher le bandeau
-          </label>
-          <label>
-            Libellé
-            <input
-              name="label"
-              maxLength={30}
-              className={input}
-              defaultValue={banner?.label ?? "À suivre"}
-            />
-          </label>
-          <label>
-            Message
-            <textarea
-              name="message"
-              maxLength={240}
-              className={input}
-              defaultValue={banner?.message}
-            />
-          </label>
-          <label>
-            Adresse du lien (facultative)
-            <input
-              type="url"
-              name="href"
-              className={input}
-              placeholder="https://…"
-              defaultValue={banner?.href}
-            />
-          </label>
-          <ActionButton type="submit" disabled={pending}>
-            Enregistrer le bandeau
-          </ActionButton>
-        </form>
+          Gérer les flashs
+        </Link>
       </OfficeSection>
     </>
   );

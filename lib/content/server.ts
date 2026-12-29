@@ -151,7 +151,21 @@ export const getNavigation = cache(() =>
   run(api.journal.navigation, {}, "journal.navigation")
 );
 
-export const getAnnouncement = cache(async () => {
+export const getFlashFeed = cache(async () => {
+  try {
+    return await run(
+      api.settings.publicFlashFeed,
+      {},
+      "settings.publicFlashFeed"
+    );
+  } catch {
+    // The Next build may still see the previous Convex deployment.
+    const old = await getAnnouncement();
+    return old ? [{ message: old.message, href: old.href }] : [];
+  }
+});
+
+const getAnnouncement = cache(async () => {
   try {
     return await run(
       api.settings.publicAnnouncement,

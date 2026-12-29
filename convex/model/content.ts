@@ -185,6 +185,19 @@ export const resourceValidator = v.object({
   url: v.string(),
 });
 export type ArticleResource = Infer<typeof resourceValidator>;
+export const flashItem = v.object({
+  message: v.string(),
+  href: v.string(),
+  enabled: v.boolean(),
+});
+export const flashFeed = v.object({
+  revision: v.number(),
+  enabled: v.boolean(),
+  items: v.array(flashItem),
+});
+export type FlashFeed = Infer<typeof flashFeed>;
+export type FlashItem = Infer<typeof flashItem>;
+
 export const announcementValidator = v.object({
   enabled: v.boolean(),
   label: v.string(),

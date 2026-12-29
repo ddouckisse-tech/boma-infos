@@ -6,6 +6,7 @@ import { articleCountGroup } from "./model/articleCounts";
 import { englishArticleValidator } from "./model/translation";
 import {
   announcementValidator,
+  flashFeed,
   resourceValidator,
   articleFeature,
   articleOrigin,
@@ -534,6 +535,7 @@ export default defineSchema({
    */
   settings: defineTable({
     announcement: v.optional(announcementValidator),
+    flashFeed: v.optional(flashFeed),
     key: v.string(),
     siteName: v.string(),
     tagline: v.string(),
