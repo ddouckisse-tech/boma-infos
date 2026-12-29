@@ -269,10 +269,6 @@ html.dark :is(.journal-main, .journal-masthead, .journal-footer) {
   letter-spacing: -0.025em;
 }
 
-.news-article__frame {
-  max-inline-size: 70rem;
-}
-
 .news-article__header {
   padding-block-start: 0.5rem;
 }
@@ -326,6 +322,15 @@ html.dark :is(.journal-main, .journal-masthead, .journal-footer) {
 }
 
 @media (min-width: 1024px) {
+  /* Garder un tiers de chaque marge du journal, centrage et gouttière
+     compris. Les colonnes de lecture et les espaces privés restent limités. */
+  :is(.journal-masthead, .journal-main, .journal-footer)
+    .max-w-page.page-gutter {
+    max-width: calc((200% + var(--container-page)) / 3);
+    padding-inline: max(calc(2rem / 3), env(safe-area-inset-left))
+      max(calc(2rem / 3), env(safe-area-inset-right));
+  }
+
   .news-front__grid--with-rail {
     grid-template-columns: minmax(0, 2.25fr) minmax(16rem, 1fr);
   }
