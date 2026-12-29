@@ -1,7 +1,7 @@
 "use client";
 
 import { ArticleResources } from "./article-resources";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useQueries } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import type { Block } from "@/convex/model/content";
@@ -72,6 +72,34 @@ type Confirmation = {
   onConfirm: () => void;
 };
 
+export function usePreviewPhotos(
+  article: Pick<PreviewArticle, "heroMediaKey" | "body" | "galleryMediaKeys">
+) {
+  const { heroMediaKey, body, galleryMediaKeys } = article;
+  // Convex compares the request object by identity. Recreating it on every
+  // render restarts the subscription, even when there are no uploads.
+  const { keys, requests } = useMemo(() => {
+    const keys = photoKeys({ heroMediaKey, body, galleryMediaKeys });
+    const storedKeys = keys.filter((key) => !getMediaAsset(key));
+    const requests: Record<
+      string,
+      { query: typeof api.library.byKeys; args: { keys: string[] } }
+    > = {};
+    for (let i = 0; i < storedKeys.length; i += 50) {
+      requests[i] = {
+        query: api.library.byKeys,
+        args: { keys: storedKeys.slice(i, i + 50) },
+      };
+    }
+    return { keys, requests };
+  }, [heroMediaKey, body, galleryMediaKeys]);
+  const results = useQueries(requests);
+  const loading = Object.keys(requests).some(
+    (key) => results[key] === undefined
+  );
+  return { keys, results, loading };
+}
+
 function PreviewContent({
   article,
   confirmation,
@@ -82,22 +110,7 @@ function PreviewContent({
   onClose: () => void;
 }) {
   const [unavailable, setUnavailable] = useState<readonly string[]>([]);
-  const keys = photoKeys(article);
-  const storedKeys = keys.filter((key) => !getMediaAsset(key));
-  const requests: Record<
-    string,
-    { query: typeof api.library.byKeys; args: { keys: string[] } }
-  > = {};
-  for (let i = 0; i < storedKeys.length; i += 50) {
-    requests[i] = {
-      query: api.library.byKeys,
-      args: { keys: storedKeys.slice(i, i + 50) },
-    };
-  }
-  const results = useQueries(requests);
-  const loading = Object.keys(requests).some(
-    (key) => results[key] === undefined
-  );
+  const { keys, results, loading } = usePreviewPhotos(article);
   const assets = new Map<string, MediaAsset>();
   let thumbnailOnly = false;
   for (const result of Object.values(results)) {

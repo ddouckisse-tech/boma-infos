@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ConvexProvider, ConvexReactClient } from "convex/react";
-import { createElement } from "react";
+import { createElement, useState } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ArticlePreview } from "../components/custom/article-preview";
+import {
+  ArticlePreview,
+  usePreviewPhotos,
+} from "../components/custom/article-preview";
 import {
   editGallery,
   galleryKeys,
@@ -79,6 +82,37 @@ test("un article en ligne ou programmé ne doit jamais être enregistré à la f
   assert.equal(requiresExplicitSave("published"), true);
   assert.equal(requiresExplicitSave("scheduled"), true);
   assert.equal(requiresExplicitSave("draft"), false);
+});
+
+test("l’aperçu reste stable au deuxième rendu, avec ou sans photo importée", async () => {
+  const client = new ConvexReactClient("https://test-123.convex.cloud");
+
+  // Trigger a second render of the same hook without a browser or a network
+  // connection. A single static render misses Convex subscription loops.
+  function PreviewProbe({ cover }: { cover: string }) {
+    const [first, setFirst] = useState(true);
+    const { loading, keys } = usePreviewPhotos({
+      ...story,
+      heroMediaKey: cover,
+    });
+    if (first) setFirst(false);
+    return [first ? "initial" : "stable", keys[0], loading].join("/");
+  }
+
+  try {
+    const render = (cover: string) =>
+      renderToStaticMarkup(
+        createElement(
+          ConvexProvider,
+          { client },
+          createElement(PreviewProbe, { cover })
+        )
+      );
+    assert.equal(render("port-owendo"), "stable/port-owendo/false");
+    assert.equal(render("photo-importee"), "stable/photo-importee/true");
+  } finally {
+    await client.close();
+  }
 });
 
 test("l’aperçu conserve les proportions et montre chaque photo de galerie une seule fois", async () => {
